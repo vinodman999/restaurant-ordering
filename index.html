@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#7a2430" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Orders" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Waiter</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <button id="backBtn" class="icon hidden" aria-label="Back">&#8592;</button>
+      <h1 id="title">Orders</h1>
+      <button id="waiterBtn" class="chip"></button>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- Tables -->
+    <main id="tablesView" class="view">
+      <div class="tabs">
+        <button class="tab active" data-tab="tables">Tables</button>
+        <button class="tab" data-tab="mine">My orders</button>
+      </div>
+      <div id="tableGrid" class="grid"></div>
+      <div id="myOrders" class="hidden"></div>
+    </main>
+
+    <!-- Menu -->
+    <main id="menuView" class="view hidden">
+      <nav id="catBar" class="catbar"></nav>
+      <div id="already" class="t-onote hidden"></div>
+      <div id="menuList"></div>
+      <div class="spacer"></div>
+    </main>
+
+    <footer id="cartBar" class="cartbar hidden">
+      <button id="reviewBtn" class="primary wide">Review order</button>
+    </footer>
+
+    <!-- Review sheet -->
+    <div id="sheet" class="sheet hidden">
+      <div class="sheet-body">
+        <div class="sheet-head">
+          <h2 id="sheetTitle">Review</h2>
+          <button id="closeSheet" class="icon" aria-label="Close">&#10005;</button>
+        </div>
+        <div id="cartLines"></div>
+        <label class="lbl">Note for the kitchen (whole order)</label>
+        <textarea id="orderNote" rows="2" placeholder="e.g. bring starters first"></textarea>
+        <div class="total-row"><span>Total</span><strong id="cartTotal"></strong></div>
+        <button id="sendBtn" class="primary wide">Send to kitchen</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script>
+      const { cfg, menu, money, esc, tableLabel, timeOf } = App;
+      const $ = (id) => document.getElementById(id);
+      let waiter = localStorage.getItem('waiterName') || '';
+      let table = null;
+      let cart = []; // {key,id,name,price,qty,note}
+      let orders = [];
+
+      document.title = cfg.restaurantName + ' - Waiter';
+      $('title').textContent = cfg.restaurantName;
+
+      function askWaiter() {
+        const n = prompt('Your name (shown to the kitchen).\nType SIGN OUT to sign this phone out.', waiter || '');
+        if (n && n.trim().toUpperCase() === 'SIGN OUT') return App.signOut();
+        if (n && n.trim()) {
+          waiter = n.trim();
+          localStorage.setItem('waiterName', waiter);
+        }
+        $('waiterBtn').textContent = waiter || 'Set name';
+      }
+      $('waiterBtn').onclick = askWaiter;
+      $('waiterBtn').textContent = waiter || 'Set name';
+
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => t.classList.add('hidden'), 2500);
+      }
+
+      function banner(msg) {
+        $('banner').textContent = msg || '';
+        $('banner').classList.toggle('hidden', !msg);
+      }
+      if (!App.ready) banner('Not connected: add your Firebase settings to config.js.');
+      window.addEventListener('offline', () => banner('No internet. Orders will send when it is back.'));
+      window.addEventListener('online', () => banner(App.ready ? '' : 'Not connected: add your Firebase settings to config.js.'));
+
+      // ----- Tables -----
+      function openCount(t) {
+        return orders.filter((o) => String(o.table) === String(t) && o.status !== 'done').length;
+      }
+      function renderTables() {
+        const list = [];
+        for (let i = 1; i <= cfg.tables; i++) list.push(i);
+        if (cfg.allowTakeaway) list.push('takeaway');
+        $('tableGrid').innerHTML = list
+          .map((t) => {
+            const n = openCount(t);
+            return `<button class="table ${t === 'takeaway' ? 'ta' : ''} ${n ? 'busy' : ''}" data-t="${t}">
+              <span>${t === 'takeaway' ? 'Takeaway' : t}</span>${n ? `<small>${n} open</small>` : ''}</button>`;
+          })
+          .join('');
+      }
+      $('tableGrid').onclick = (e) => {
+        const b = e.target.closest('.table');
+        if (!b) return;
+        if (!waiter) askWaiter();
+        if (!waiter) return;
+        openTable(b.dataset.t);
+      };
+
+      document.querySelectorAll('.tab').forEach((b) => {
+        b.onclick = () => {
+          document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
+          const mine = b.dataset.tab === 'mine';
+          $('tableGrid').classList.toggle('hidden', mine);
+          $('myOrders').classList.toggle('hidden', !mine);
+        };
+      });
+
+      const STATUS = { new: 'Sent', ready: 'Ready to serve', done: 'Done' };
+      function renderMine() {
+        const mine = orders.filter((o) => o.waiter === waiter).slice().reverse();
+        $('myOrders').innerHTML = mine.length
+          ? mine
+              .map(
+                (o) => `<div class="card st-${o.status}">
+            <div class="card-head"><strong>${esc(tableLabel(o.table))}</strong><span>${timeOf(o)}</span><span class="pill">${STATUS[o.status] || o.status}</span></div>
+            <div class="small">${o.items.map((i) => `${i.qty} x ${esc(i.name)}`).join(', ')}</div></div>`,
+              )
+              .join('')
+          : '<p class="empty">No orders yet today.</p>';
+      }
+
+      // ----- Menu -----
+      function sections() {
+        return menu.categories.filter((c) => !c.takeawayOnly || table === 'takeaway');
+      }
+      function openTable(t) {
+        table = t === 'takeaway' ? 'takeaway' : Number(t);
+        cart = [];
+        $('orderNote').value = '';
+        $('title').textContent = tableLabel(table);
+        $('tablesView').classList.add('hidden');
+        $('menuView').classList.remove('hidden');
+        $('backBtn').classList.remove('hidden');
+        const secs = sections();
+        $('catBar').innerHTML = secs.map((c) => `<button data-c="${c.id}">${esc(c.name)}</button>`).join('');
+        $('menuList').innerHTML = secs
+          .map(
+            (c) => `<h3 id="cat-${c.id}">${esc(c.name)}</h3>` +
+              c.items
+                .map(
+                  (i) => `<div class="item" data-id="${i.id}">
+                <div class="item-main"><div>${esc(i.name)}</div>${i.note ? `<div class="small">${esc(i.note)}</div>` : ''}</div>
+                <div class="price">${money(i.price)}</div>
+                <div class="qty"><button class="minus">&minus;</button><span class="n"></span><button class="plus">+</button></div></div>`,
+                )
+                .join(''),
+          )
+          .join('');
+        const prev = orders.filter((o) => String(o.table) === String(table) && o.status !== 'done');
+        $('already').innerHTML = prev.length
+          ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${i.qty} x ${esc(i.name)}`)).join(', ') +
+            '<br><span class="small">Anything you send now goes to the kitchen as an extra order.</span>'
+          : '';
+        $('already').classList.toggle('hidden', !prev.length);
+        window.scrollTo(0, 0);
+        renderCart();
+      }
+      function closeTable() {
+        if (cart.length && !confirm('Discard this unsent order?')) return;
+        table = null;
+        cart = [];
+        $('title').textContent = cfg.restaurantName;
+        $('menuView').classList.add('hidden');
+        $('tablesView').classList.remove('hidden');
+        $('backBtn').classList.add('hidden');
+        $('cartBar').classList.add('hidden');
+        renderTables();
+      }
+      $('backBtn').onclick = closeTable;
+      $('catBar').onclick = (e) => {
+        const b = e.target.closest('button');
+        if (b) document.getElementById('cat-' + b.dataset.c).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+
+      const itemById = {};
+      menu.categories.forEach((c) => c.items.forEach((i) => (itemById[i.id] = i)));
+
+      function qtyOf(id) {
+        return cart.filter((l) => l.id === id).reduce((s, l) => s + l.qty, 0);
+      }
+      function add(id, d) {
+        let line = cart.find((l) => l.id === id && !l.note);
+        if (d > 0) {
+          if (!line) cart.push((line = { key: id + ':' + Date.now(), id, name: itemById[id].name, price: itemById[id].price, qty: 0, note: '' }));
+          line.qty += d;
+        } else {
+          line = line || [...cart].reverse().find((l) => l.id === id);
+          if (!line) return;
+          line.qty += d;
+          if (line.qty <= 0) cart = cart.filter((l) => l !== line);
+        }
+        renderCart();
+      }
+      $('menuList').onclick = (e) => {
+        const row = e.target.closest('.item');
+        if (!row) return;
+        add(row.dataset.id, e.target.closest('.minus') ? -1 : 1);
+      };
+
+      function renderCart() {
+        document.querySelectorAll('.item').forEach((r) => {
+          const n = qtyOf(r.dataset.id);
+          r.classList.toggle('in', n > 0);
+          r.querySelector('.n').textContent = n || '';
+        });
+        const count = cart.reduce((s, l) => s + l.qty, 0);
+        const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
+        $('cartBar').classList.toggle('hidden', !count || !table);
+        $('reviewBtn').textContent = `Review order: ${count} item${count === 1 ? '' : 's'}, ${money(total)}`;
+        $('cartTotal').textContent = money(total);
+        $('sheetTitle').textContent = tableLabel(table);
+        $('cartLines').innerHTML = cart
+          .map(
+            (l, idx) => `<div class="line" data-i="${idx}">
+              <div class="line-top"><span class="grow">${esc(l.name)}</span>
+              <div class="qty in"><button class="minus">&minus;</button><span class="n">${l.qty}</span><button class="plus">+</button></div></div>
+              <input class="note" placeholder="Note (e.g. no onions, extra spicy)" value="${esc(l.note)}" /></div>`,
+          )
+          .join('');
+        if (!count) $('sheet').classList.add('hidden');
+      }
+      $('cartLines').onclick = (e) => {
+        const row = e.target.closest('.line');
+        if (!row) return;
+        const l = cart[row.dataset.i];
+        if (e.target.closest('.plus')) l.qty++;
+        else if (e.target.closest('.minus')) {
+          l.qty--;
+          if (l.qty <= 0) cart.splice(row.dataset.i, 1);
+        } else return;
+        renderCart();
+      };
+      $('cartLines').oninput = (e) => {
+        if (!e.target.classList.contains('note')) return;
+        cart[e.target.closest('.line').dataset.i].note = e.target.value;
+      };
+      $('reviewBtn').onclick = () => $('sheet').classList.remove('hidden');
+      $('closeSheet').onclick = () => $('sheet').classList.add('hidden');
+
+      $('sendBtn').onclick = async () => {
+        if (!cart.length) return;
+        $('sendBtn').disabled = true;
+        $('sendBtn').textContent = 'Sending...';
+        try {
+          const res = await App.sendOrder({
+            table,
+            waiter,
+            items: cart.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price, note: l.note.trim() })),
+            note: $('orderNote').value.trim(),
+            extra: openCount(table) > 0, // table already has an order in the kitchen
+          });
+          toast(res.synced ? 'Sent to kitchen' : 'Saved. It will reach the kitchen when the internet is back.');
+          cart = [];
+          $('sheet').classList.add('hidden');
+          closeTable();
+        } catch (err) {
+          alert('Could not send: ' + err.message);
+        } finally {
+          $('sendBtn').disabled = false;
+          $('sendBtn').textContent = 'Send to kitchen';
+        }
+      };
+
+      // ----- Live updates -----
+      let prevReady = null;
+      App.whenSignedIn(() => App.watchOrders(
+        (list) => {
+          orders = list;
+          const readyMine = list.filter((o) => o.waiter === waiter && o.status === 'ready').map((o) => o.id);
+          if (prevReady) {
+            const fresh = list.filter((o) => readyMine.includes(o.id) && !prevReady.includes(o.id));
+            fresh.forEach((o) => toast(tableLabel(o.table) + ' is ready to serve'));
+            if (fresh.length && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+          }
+          prevReady = readyMine;
+          if (!table) renderTables();
+          renderMine();
+        },
+        (err) => banner('Connection problem: ' + err.message),
+      ));
+
+      renderTables();
+      renderMine();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#7a2430" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest-kitchen.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Kitchen</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+      .ticket { background: #fff; border-radius: 12px; padding: 12px; border-top: 8px solid var(--warn); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+      .ticket.ready { border-top-color: var(--ok); opacity: .85; }
+      .ticket.late { border-top-color: #c0262d; }
+      .t-head { display: flex; align-items: baseline; gap: 8px; }
+      .t-head strong { font-size: 22px; flex: 1; }
+      .t-meta { font-size: 14px; color: var(--muted); }
+      .t-items { list-style: none; padding: 0; margin: 10px 0; font-size: 19px; }
+      .t-items li { padding: 4px 0; border-bottom: 1px dashed #e3dccf; }
+      .t-items b { display: inline-block; min-width: 34px; }
+      .t-note { color: #c0262d; font-size: 15px; font-weight: 600; padding-left: 34px; }
+      .t-onote { background: #fff3cd; padding: 6px 8px; border-radius: 6px; font-size: 15px; margin-bottom: 8px; }
+      .t-btns { display: flex; gap: 8px; }
+      .t-btns button { flex: 1; padding: 12px; border-radius: 10px; font-weight: 600; }
+      .extra { font-size: 13px; background: #1d4ed8; color: #fff; padding: 2px 6px; border-radius: 6px; vertical-align: middle; }
+      .b-ready { background: var(--ok); color: #fff; }
+      .b-done { background: #e9e1d4; }
+      .start { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
+      .start button { font-size: 22px; padding: 20px 30px; }
+      .done-list { margin-top: 24px; }
+      .done-list .card { display: flex; align-items: center; gap: 10px; }
+      .done-list .card div { flex: 1; }
+      .done-list button { background: #e9e1d4; padding: 8px 12px; border-radius: 8px; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 id="title">Kitchen</h1>
+      <span id="count" class="chip"></span>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+    <main class="view">
+      <div id="tickets" class="kgrid"></div>
+      <p id="empty" class="empty">No orders waiting.</p>
+      <div class="done-list">
+        <h3>Recently done</h3>
+        <div id="done"></div>
+      </div>
+    </main>
+    <div id="start" class="start"><button class="primary">Start kitchen screen</button></div>
+
+    <script>
+      const { cfg, money, esc, tableLabel, timeOf } = App;
+      const $ = (id) => document.getElementById(id);
+      $('title').textContent = cfg.restaurantName + ' - Kitchen';
+      document.title = cfg.restaurantName + ' - Kitchen';
+      if (!App.ready) banner('Not connected: add your Firebase settings to config.js.');
+      function banner(m) { $('banner').textContent = m || ''; $('banner').classList.toggle('hidden', !m); }
+      window.addEventListener('offline', () => banner('No internet. New orders will appear when it is back.'));
+      window.addEventListener('online', () => banner(''));
+
+      // A tap is needed before the browser lets the page play sound and keep the screen on.
+      let audio = null;
+      $('start').onclick = async () => {
+        $('start').classList.add('hidden');
+        audio = new (window.AudioContext || window.webkitAudioContext)();
+        beep();
+        keepAwake();
+      };
+      function beep() {
+        if (!audio) return;
+        [0, 0.25, 0.5].forEach((t) => {
+          const o = audio.createOscillator(), g = audio.createGain();
+          o.frequency.value = 880;
+          o.connect(g); g.connect(audio.destination);
+          g.gain.setValueAtTime(0.4, audio.currentTime + t);
+          g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + t + 0.2);
+          o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.2);
+        });
+      }
+      async function keepAwake() {
+        try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && audio) keepAwake(); });
+
+      let orders = [];
+      let seen = null;
+      function minsAgo(o) {
+        return Math.floor((Date.now() - (o.clientTime || Date.now())) / 60000);
+      }
+      function render() {
+        const open = orders.filter((o) => o.status !== 'done');
+        $('count').textContent = open.length + ' open';
+        $('empty').classList.toggle('hidden', open.length > 0);
+        $('tickets').innerHTML = open
+          .map((o) => {
+            const m = minsAgo(o);
+            return `<div class="ticket ${o.status === 'ready' ? 'ready' : m >= 20 ? 'late' : ''}" data-id="${o.id}">
+              <div class="t-head"><strong>${esc(tableLabel(o.table))}${o.extra ? ' <span class="extra">EXTRA</span>' : ''}</strong><span class="t-meta">${timeOf(o)} · ${m} min · ${esc(o.waiter || '')}</span></div>
+              <ul class="t-items">${o.items
+                .map((i) => `<li><b>${i.qty} x</b>${esc(i.name)}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
+                .join('')}</ul>
+              ${o.note ? `<div class="t-onote">${esc(o.note)}</div>` : ''}
+              <div class="t-btns">
+                ${o.status === 'ready' ? '' : '<button class="b-ready" data-s="ready">Ready</button>'}
+                <button class="b-done" data-s="done">Done</button>
+              </div></div>`;
+          })
+          .join('');
+        const done = orders.filter((o) => o.status === 'done').slice(-8).reverse();
+        $('done').innerHTML = done
+          .map((o) => `<div class="card st-done" data-id="${o.id}"><div><strong>${esc(tableLabel(o.table))}</strong> <span class="small">${timeOf(o)} · ${o.items.map((i) => i.qty + ' x ' + esc(i.name)).join(', ')}</span></div><button data-s="new">Undo</button></div>`)
+          .join('') || '<p class="small">Nothing yet.</p>';
+      }
+      document.body.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-s]');
+        if (!b) return;
+        const id = b.closest('[data-id]').dataset.id;
+        App.setStatus(id, b.dataset.s).catch((err) => alert('Could not update: ' + err.message));
+      });
+
+      App.whenSignedIn(() => App.watchOrders(
+        (list) => {
+          orders = list;
+          const ids = list.map((o) => o.id);
+          if (seen && ids.some((id) => !seen.includes(id))) beep();
+          seen = ids;
+          render();
+        },
+        (err) => banner('Connection problem: ' + err.message),
+      ));
+      setInterval(render, 30000); // keep the "minutes ago" up to date
+    </script>
+  </body>
+</html>
