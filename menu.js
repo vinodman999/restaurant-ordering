@@ -10,6 +10,7 @@ window.MENU = {
     {
       "id": "house",
       "name": "House Speciality",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -74,6 +75,7 @@ window.MENU = {
     {
       "id": "specialties",
       "name": "Specialties",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -204,6 +206,7 @@ window.MENU = {
     {
       "id": "starters",
       "name": "Starters",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -319,18 +322,21 @@ window.MENU = {
           "id": "starters-19",
           "no": 19,
           "name": "Bhel",
+          "vatType": "cold",
           "price": 6
         },
         {
           "id": "starters-20",
           "no": 20,
           "name": "Pani Puri",
+          "vatType": "cold",
           "price": 4
         },
         {
           "id": "starters-21",
           "no": 21,
           "name": "Sev Bateta Puri",
+          "vatType": "cold",
           "price": 6
         },
         {
@@ -343,6 +349,7 @@ window.MENU = {
           "id": "starters-23",
           "no": 23,
           "name": "Dahi Vada",
+          "vatType": "cold",
           "price": 6
         }
       ]
@@ -350,6 +357,7 @@ window.MENU = {
     {
       "id": "extras",
       "name": "Extras",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -463,6 +471,7 @@ window.MENU = {
     {
       "id": "cold",
       "name": "Cold Drinks",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -501,24 +510,28 @@ window.MENU = {
           "id": "cold-5",
           "no": 5,
           "name": "Salted Lassi",
+          "vatType": "cold",
           "price": 3
         },
         {
           "id": "cold-6",
           "no": 6,
           "name": "Sweet Lassi",
+          "vatType": "cold",
           "price": 4
         },
         {
           "id": "cold-7",
           "no": 7,
           "name": "Mango Lassi",
+          "vatType": "cold",
           "price": 4.5
         },
         {
           "id": "cold-8",
           "no": 8,
           "name": "Milkshake",
+          "vatType": "cold",
           "price": 5,
           "note": "Vanilla, Strawberry, Chocolate"
         },
@@ -526,6 +539,7 @@ window.MENU = {
           "id": "cold-9",
           "no": 9,
           "name": "Faluda",
+          "vatType": "cold",
           "price": 6
         },
         {
@@ -539,6 +553,7 @@ window.MENU = {
     {
       "id": "hot",
       "name": "Hot Drinks & Desserts",
+      "vatType": "std",
       "takeawayOnly": false,
       "items": [
         {
@@ -583,18 +598,21 @@ window.MENU = {
           "id": "hot-6",
           "no": 6,
           "name": "Shrikhand (Small)",
+          "vatType": "cold",
           "price": 2.5
         },
         {
           "id": "hot-7",
           "no": 7,
           "name": "Shrikhand (Large)",
+          "vatType": "cold",
           "price": 5.5
         },
         {
           "id": "hot-8",
           "no": 8,
           "name": "Gulab Jambu (4 pcs)",
+          "vatType": "cold",
           "price": 4
         }
       ]
@@ -602,6 +620,7 @@ window.MENU = {
     {
       "id": "takeaway",
       "name": "Take Away Only",
+      "vatType": "std",
       "takeawayOnly": true,
       "items": [
         {
@@ -697,91 +716,80 @@ window.MENU = {
     {
       "id": "frozen",
       "name": "Frozen Items - Takeaway",
+      "vatType": "zero",
       "takeawayOnly": true,
       "items": [
         {
           "id": "frozen-1",
           "no": 1,
           "name": "Frozen Samosa (10)",
-          "price": 6.5,
-          "vat": "Z"
+          "price": 6.5
         },
         {
           "id": "frozen-2",
           "no": 2,
           "name": "Frozen Mini Samosa (14)",
-          "price": 6.5,
-          "vat": "Z"
+          "price": 6.5
         },
         {
           "id": "frozen-3",
           "no": 3,
           "name": "Paneer Samosa (10)",
-          "price": 7,
-          "vat": "Z"
+          "price": 7
         },
         {
           "id": "frozen-4",
           "no": 4,
           "name": "Pizza Samosa (10)",
-          "price": 6.5,
-          "vat": "Z"
+          "price": 6.5
         },
         {
           "id": "frozen-5",
           "no": 5,
           "name": "Frozen Kachori (10)",
-          "price": 6.5,
-          "vat": "Z"
+          "price": 6.5
         },
         {
           "id": "frozen-6",
           "no": 6,
           "name": "Frozen Mini Spring Rolls (15)",
-          "price": 4,
-          "vat": "Z"
+          "price": 4
         },
         {
           "id": "frozen-7",
           "no": 7,
           "name": "Shrikhand (Medium)",
-          "price": 4,
-          "vat": "Z"
+          "price": 4
         },
         {
           "id": "frozen-8",
           "no": 8,
           "name": "Shrikhand (Large)",
-          "price": 5,
-          "vat": "Z"
+          "price": 5
         },
         {
           "id": "frozen-9",
           "no": 9,
           "name": "Chutney (Medium)",
-          "price": 4,
-          "vat": "Z"
+          "price": 4
         },
         {
           "id": "frozen-10",
           "no": 10,
           "name": "Chutney (Large)",
-          "price": 5,
-          "vat": "Z"
+          "price": 5
         },
         {
           "id": "frozen-11",
           "no": 11,
           "name": "Pickle (Medium)",
-          "price": 4.5,
-          "vat": "Z"
+          "price": 4.5
         },
         {
           "id": "frozen-12",
           "no": 12,
           "name": "Pickle (Large)",
-          "price": 6,
-          "vat": "Z"
+          "price": 6
         }
       ]
     }

@@ -16,10 +16,15 @@ window.APP_CONFIG = {
   billPaperWidth: '80mm', // receipt printer paper: '80mm' or '58mm'. Use 'A4' for an ordinary printer.
 
   // ===== VAT =====
-  // Menu prices include VAT. Each menu item is given one of these rates in the menu editor (admin.html),
-  // with a second rate for takeaway when it differs (e.g. cold food: 20% eaten in, 0% taken away).
-  // The first rate is the default for items that haven't been set. Set vatRegistered to false to hide VAT.
+  // Menu prices include VAT. In the menu editor (admin.html) each section gets one of the VAT types below,
+  // and any item that differs from its section can have its own. Set vatRegistered to false to hide VAT.
   vatRegistered: true,
+  // VAT types: the rate code (from vatRates) when eaten in and when taken away. The first is the default.
+  vatTypes: [
+    { code: 'std', label: '20% always', hint: 'Hot food, hot drinks, soft drinks, juices, water, ice cream, sweets', eatIn: 'S', takeaway: 'S' },
+    { code: 'cold', label: '20% eaten in, 0% takeaway', hint: 'Cold food: cold snacks, cold desserts, milk drinks', eatIn: 'S', takeaway: 'Z' },
+    { code: 'zero', label: '0% always', hint: 'Food to take home and cook or keep: frozen items, chutney, pickle', eatIn: 'Z', takeaway: 'Z' },
+  ],
   vatRates: [
     { code: 'S', label: 'Standard 20%', rate: 20 },
     { code: 'R', label: 'Reduced 5%', rate: 5 },
