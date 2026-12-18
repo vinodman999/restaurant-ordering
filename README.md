@@ -4,6 +4,7 @@ Waiters take orders on their phones and the kitchen sees them straight away. It'
 
 - `index.html`: waiter app (pick a table, add items and notes, send)
 - `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
+- `reports.html`: sales reports for the manager (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
 - `config.js`: restaurant name, number of tables and Firebase settings
 - `menu.js`: the menu (names, prices, sections)
 
@@ -19,6 +20,9 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 ## Installing on phones
 - **Waiters**: open the app link. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen.
 - **Kitchen**: open `<app link>/kitchen.html` and add it to the home screen the same way. Tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
+
+## Reports
+Open `<app link>/reports.html` (add it to the home screen like the others). It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet. It uses the same staff sign-in, so anyone with that login can open it.
 
 ## Changing the menu or files later
 Edit `menu.js` on GitHub, then bump the version in `service-worker.js` (e.g. `orders-v1` to `orders-v2`) so phones pick up the change.

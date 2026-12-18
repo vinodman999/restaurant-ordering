@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#7a2430" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest-reports.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Reports</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+      .ctrl button { padding: 8px 12px; border-radius: 999px; background: #e9e1d4; }
+      .ctrl button.active { background: var(--brand); color: #fff; }
+      .ctrl input[type=date] { padding: 7px 8px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 15px; background: #fff; }
+      .live { font-size: 13px; color: var(--ok); font-weight: 600; }
+      .live::before { content: '●'; margin-right: 4px; animation: blink 1.6s infinite; }
+      @keyframes blink { 50% { opacity: .2; } }
+      .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+      .kpi { background: var(--card); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+      .kpi .v { font-size: 24px; font-weight: 700; }
+      .kpi .l { font-size: 13px; color: var(--muted); }
+      .kpi .s { font-size: 12px; color: var(--muted); }
+      .sec { background: var(--card); border-radius: 12px; padding: 10px 12px; margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow-x: auto; }
+      .sec h3 { margin: 4px 0 8px; }
+      table.r { width: 100%; border-collapse: collapse; font-size: 15px; }
+      table.r th, table.r td { padding: 6px 6px; text-align: right; border-bottom: 1px solid #eee5d8; white-space: nowrap; }
+      table.r th:first-child, table.r td:first-child { text-align: left; white-space: normal; }
+      table.r th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+      table.r tfoot td { font-weight: 700; border-top: 2px solid #d8cfc2; }
+      .barcell { display: block; width: 60px; }
+      @media (min-width: 600px) { .barcell { width: 140px; } }
+      .bar-bg { background: #f1ebe1; border-radius: 4px; height: 14px; }
+      .bar-fg { background: var(--brand); border-radius: 4px; height: 14px; }
+      .two { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
+      @media (min-width: 900px) { .two { grid-template-columns: 1fr 1fr; } }
+      .actions { display: flex; gap: 8px; margin: 12px 0 30px; }
+      .actions button { flex: 1; padding: 12px; border-radius: 10px; background: #e9e1d4; font-weight: 600; }
+      .muted { color: var(--muted); }
+      .more { background: none; color: var(--brand); padding: 6px 0; font-size: 14px; }
+      @media print {
+        .bar, .ctrl, .actions, .banner, .more { display: none !important; }
+        body { background: #fff; font-size: 12px; }
+        .sec, .kpi { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+        .print-title { display: block !important; }
+      }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 id="title">Reports</h1>
+      <span id="liveTag" class="chip hidden">Live</span>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+    <main class="view">
+      <div class="ctrl" id="presets">
+        <button data-p="today">Today</button>
+        <button data-p="yesterday">Yesterday</button>
+        <button data-p="week">Last 7 days</button>
+        <button data-p="month">This month</button>
+      </div>
+      <div class="ctrl">
+        <label class="small">From <input type="date" id="from" /></label>
+        <label class="small">To <input type="date" id="to" /></label>
+        <span id="liveNote" class="live hidden">Updating live</span>
+      </div>
+      <h2 class="print-title" style="display:none" id="printTitle"></h2>
+      <div id="out"><p class="empty">Loading…</p></div>
+      <div class="actions">
+        <button id="csvBtn">Download CSV</button>
+        <button id="printBtn">Print / save PDF</button>
+      </div>
+    </main>
+
+    <script>
+      const { cfg, money, esc, tableLabel } = App;
+      const $ = (id) => document.getElementById(id);
+      $('title').textContent = cfg.restaurantName + ' - Reports';
+      document.title = cfg.restaurantName + ' - Reports';
+      function banner(m) { $('banner').textContent = m || ''; $('banner').classList.toggle('hidden', !m); }
+      if (!App.ready) banner('Not connected: add your Firebase settings to config.js.');
+
+      // ---------- dates ----------
+      const pad = (n) => String(n).padStart(2, '0');
+      const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+      const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+      const fmtDay = (d) => d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const orderDate = (o) => new Date(o.clientTime || (o.createdAt && o.createdAt.toMillis ? o.createdAt.toMillis() : Date.now()));
+
+      function setPreset(p) {
+        const today = new Date();
+        let f = today, t = today;
+        if (p === 'yesterday') f = t = addDays(today, -1);
+        if (p === 'week') f = addDays(today, -6);
+        if (p === 'month') f = new Date(today.getFullYear(), today.getMonth(), 1);
+        $('from').value = ymd(f); $('to').value = ymd(t);
+        load();
+        $('presets').querySelector(`[data-p="${p}"]`).classList.add('active');
+      }
+      $('presets').onclick = (e) => { const b = e.target.closest('button'); if (b) setPreset(b.dataset.p); };
+      $('from').onchange = $('to').onchange = () => {
+        if ($('to').value < $('from').value) $('to').value = $('from').value;
+        load();
+      };
+
+      // ---------- data ----------
+      let unsub = null;
+      let orders = [];
+      function load() {
+        if (unsub) { unsub(); unsub = null; }
+        const from = parseYmd($('from').value), to = addDays(parseYmd($('to').value), 1);
+        const isLive = Date.now() >= from.getTime() && Date.now() < to.getTime();
+        $('liveNote').classList.toggle('hidden', !isLive);
+        [...$('presets').children].forEach((b) => b.classList.remove('active'));
+        $('out').innerHTML = '<p class="empty">Loading…</p>';
+        if (!App.ready) return;
+        const ref = firebase.firestore().collection('restaurants').doc(cfg.restaurantId).collection('orders')
+          .where('clientTime', '>=', from.getTime()).where('clientTime', '<', to.getTime()).orderBy('clientTime', 'asc');
+        // onSnapshot keeps today's report up to date as orders come in.
+        unsub = ref.onSnapshot(
+          (snap) => { orders = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); banner(''); render(); },
+          (err) => { console.error(err); banner('Could not load orders: ' + err.message); },
+        );
+      }
+
+      // ---------- maths ----------
+      const catOf = {};
+      (App.menu && App.menu.categories || []).forEach((c) => c.items.forEach((i) => (catOf[i.id] = c.name)));
+      const r2 = (n) => Math.round(n * 100) / 100;
+      const normName = (s) => (String(s || '').trim() || 'Unknown').replace(/\s+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      function group(list, keyFn) { const m = new Map(); list.forEach((x) => { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
+      const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+      const ticketTotal = (o) => (o.total != null ? o.total : sum(o.items || [], (i) => i.qty * i.price));
+      const itemCount = (o) => sum(o.items || [], (i) => i.qty);
+
+      function analyse(list) {
+        const bills = [...group(list, (o) => o.billId || o.id).values()].map((tix) => ({
+          id: tix[0].billId || tix[0].id,
+          table: tix[0].table,
+          waiter: normName(tix[0].waiter),
+          tickets: tix,
+          total: r2(sum(tix, ticketTotal)),
+          items: sum(tix, itemCount),
+          paid: tix.every((o) => o.paid),
+          start: Math.min(...tix.map((o) => o.clientTime || 0)),
+          end: Math.max(...tix.map((o) => o.paidTime || o.clientTime || 0)),
+        }));
+        const sales = r2(sum(list, ticketTotal));
+        const paid = bills.filter((b) => b.paid);
+        // ignore bills left open for hours (e.g. marked paid next morning) so they don't skew the average
+        const turn = paid.filter((b) => b.end > b.start && b.end - b.start < 6 * 3600000).map((b) => (b.end - b.start) / 60000);
+        return {
+          sales, bills, paidBills: paid,
+          paidSales: r2(sum(paid, (b) => b.total)),
+          openBills: bills.filter((b) => !b.paid),
+          items: sum(list, itemCount),
+          avgBill: bills.length ? sales / bills.length : 0,
+          avgTurn: turn.length ? sum(turn, (x) => x) / turn.length : 0,
+          extras: list.filter((o) => o.extra).length,
+        };
+      }
+
+      // ---------- rendering helpers ----------
+      function tableHtml(head, rows, foot) {
+        return `<table class="r"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}" class="muted">No data</td></tr>`}</tbody>
+          ${foot ? `<tfoot><tr>${foot.map((c) => `<td>${c}</td>`).join('')}</tr></tfoot>` : ''}</table>`;
+      }
+      const bar = (v, max) => `<div class="bar-bg"><div class="bar-fg" style="width:${max ? Math.max(2, (v / max) * 100) : 0}%"></div></div>`;
+      const pct = (v, tot) => (tot ? Math.round((v / tot) * 100) + '%' : '0%');
+      const kpi = (label, value, sub) => `<div class="kpi"><div class="l">${label}</div><div class="v">${value}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+      const mins = (m) => (m >= 60 ? Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'm' : Math.round(m) + ' min');
+      const sec = (title, body) => `<div class="sec"><h3>${title}</h3>${body}</div>`;
+      let showAllItems = false;
+
+      function render() {
+        const from = parseYmd($('from').value), to = parseYmd($('to').value);
+        const days = Math.round((to - from) / 86400000) + 1;
+        const rangeText = days === 1 ? fmtDay(from) : fmtDay(from) + ' to ' + fmtDay(to);
+        $('printTitle').textContent = cfg.restaurantName + ' - Sales report - ' + rangeText;
+        if (!orders.length) { $('out').innerHTML = `<p class="empty">No orders for ${esc(rangeText)}.</p>`; return; }
+
+        const A = analyse(orders);
+        const dine = orders.filter((o) => o.table !== 'takeaway'), take = orders.filter((o) => o.table === 'takeaway');
+        const dineS = r2(sum(dine, ticketTotal)), takeS = r2(sum(take, ticketTotal));
+        let h = `<p class="small">${esc(rangeText)} · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>`;
+        h += `<div class="kpis">
+          ${kpi('Total sales', money(A.sales), 'Paid ' + money(A.paidSales))}
+          ${kpi('Bills', A.bills.length, A.openBills.length + ' still open')}
+          ${kpi('Average bill', money(A.avgBill))}
+          ${kpi('Items sold', A.items, orders.length + ' kitchen tickets')}
+          ${kpi('Dine-in', money(dineS), pct(dineS, A.sales) + ' of sales')}
+          ${cfg.allowTakeaway ? kpi('Takeaway', money(takeS), pct(takeS, A.sales) + ' of sales') : ''}
+          ${kpi('Avg time at table', A.avgTurn ? mins(A.avgTurn) : '-', 'first order to paid')}
+          ${kpi('Extra orders', A.extras, 'added to open bills')}
+        </div>`;
+
+        // Open bills (unpaid) - useful during service and at close to see what's not settled.
+        if (A.openBills.length) {
+          h += sec('Open bills (not paid yet)', tableHtml(['Table', 'Waiter', 'Opened', 'Items', 'Amount'],
+            A.openBills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table)), esc(b.waiter), new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), b.items, money(b.total)]),
+            ['Total', '', '', sum(A.openBills, (b) => b.items), money(sum(A.openBills, (b) => b.total))]));
+        }
+
+        // By waiter: each ticket's sales go to the waiter who sent it; bills to the waiter who opened them.
+        const byW = group(orders, (o) => normName(o.waiter));
+        const billsByW = group(A.bills, (b) => b.waiter);
+        const wRows = [...byW.entries()].map(([w, list]) => {
+          const s = r2(sum(list, ticketTotal)), nb = (billsByW.get(w) || []).length;
+          return { w, s, nb, items: sum(list, itemCount), tickets: list.length, avg: nb ? sum(billsByW.get(w), (b) => b.total) / nb : 0 };
+        }).sort((a, b) => b.s - a.s);
+        const maxW = Math.max(...wRows.map((r) => r.s));
+        h += '<div class="two">';
+        h += sec('Sales by waiter', tableHtml(['Waiter', 'Bills', 'Items', 'Avg bill', 'Sales', ''],
+          wRows.map((r) => [esc(r.w), r.nb, r.items, money(r.avg), money(r.s), `<span class="barcell">${bar(r.s, maxW)}</span>`]),
+          ['Total', A.bills.length, A.items, money(A.avgBill), money(A.sales), '']));
+
+        // By table
+        const byT = group(A.bills, (b) => String(b.table));
+        const tables = [...Array(cfg.tables)].map((_, i) => String(i + 1));
+        if (cfg.allowTakeaway) tables.push('takeaway');
+        [...byT.keys()].forEach((k) => { if (!tables.includes(k)) tables.push(k); });
+        const tRows = tables.map((t) => { const bl = byT.get(t) || []; const s = r2(sum(bl, (b) => b.total)); return { t, n: bl.length, items: sum(bl, (b) => b.items), s, avg: bl.length ? s / bl.length : 0 }; });
+        const maxT = Math.max(...tRows.map((r) => r.s));
+        h += sec('Sales by table', tableHtml(['Table', 'Bills', 'Items', 'Avg bill', 'Sales', ''],
+          tRows.map((r) => [esc(tableLabel(r.t === 'takeaway' ? 'takeaway' : r.t)), r.n, r.items, r.n ? money(r.avg) : '-', money(r.s), `<span class="barcell">${bar(r.s, maxT)}</span>`]),
+          ['Total', A.bills.length, A.items, money(A.avgBill), money(A.sales), '']));
+        h += '</div>';
+
+        // Items
+        const itemMap = new Map();
+        const catMap = new Map();
+        const choiceMap = new Map();
+        orders.forEach((o) => (o.items || []).forEach((i) => {
+          const k = i.id || i.name;
+          const it = itemMap.get(k) || { name: i.name, cat: catOf[i.id] || 'Other', qty: 0, s: 0 };
+          it.qty += i.qty; it.s += i.qty * i.price; itemMap.set(k, it);
+          const c = catMap.get(it.cat) || { qty: 0, s: 0 }; c.qty += i.qty; c.s += i.qty * i.price; catMap.set(it.cat, c);
+          // choices look like "Curry: Paneer, Dal | Roti type: Roti"
+          String(i.choices || '').split('|').forEach((part) => {
+            const [label, vals] = part.split(':');
+            if (!vals) return;
+            vals.split(',').map((v) => v.trim()).filter(Boolean).forEach((v) => {
+              const key = label.trim() + '\u0000' + v;
+              choiceMap.set(key, (choiceMap.get(key) || 0) + i.qty);
+            });
+          });
+        }));
+        const items = [...itemMap.values()].sort((a, b) => b.qty - a.qty || b.s - a.s);
+        const maxQ = items.length ? items[0].qty : 0;
+        const shown = showAllItems ? items : items.slice(0, 15);
+        h += '<div class="two">';
+        h += sec('Best sellers', tableHtml(['Item', 'Qty', 'Sales', ''],
+          shown.map((i) => [esc(i.name) + `<div class="small">${esc(i.cat)}</div>`, i.qty, money(i.s), `<span class="barcell">${bar(i.qty, maxQ)}</span>`]))
+          + (items.length > 15 ? `<button class="more" id="moreItems">${showAllItems ? 'Show top 15' : 'Show all ' + items.length + ' items'}</button>` : ''));
+
+        const cats = [...catMap.entries()].sort((a, b) => b[1].s - a[1].s);
+        const maxC = cats.length ? cats[0][1].s : 0;
+        let right = sec('Sales by menu section', tableHtml(['Section', 'Qty', 'Sales', 'Share', ''],
+          cats.map(([n, c]) => [esc(n), c.qty, money(c.s), pct(c.s, A.sales), `<span class="barcell">${bar(c.s, maxC)}</span>`])));
+        if (choiceMap.size) {
+          const ch = [...choiceMap.entries()].map(([k, n]) => { const [l, v] = k.split('\u0000'); return { l, v, n }; }).sort((a, b) => a.l.localeCompare(b.l) || b.n - a.n);
+          right += sec('Popular choices (curry, roti, etc.)', tableHtml(['Choice', 'Type', 'Times picked'], ch.map((c) => [esc(c.v), esc(c.l), c.n])));
+        }
+        const leastSold = (App.menu && App.menu.categories || []).flatMap((c) => c.items.map((i) => ({ i, c }))).filter(({ i }) => !itemMap.has(i.id));
+        if (leastSold.length && days >= 7) {
+          right += sec('Not ordered in this period', `<p class="small">${leastSold.map(({ i }) => esc(i.name)).join(', ')}</p>`);
+        }
+        h += `<div>${right}</div></div>`;
+
+        // By hour
+        const hours = new Map();
+        orders.forEach((o) => { const hr = orderDate(o).getHours(); const x = hours.get(hr) || { s: 0, n: 0, b: new Set() }; x.s += ticketTotal(o); x.n += itemCount(o); x.b.add(o.billId || o.id); hours.set(hr, x); });
+        const hrs = [...hours.keys()].sort((a, b) => a - b);
+        const allHrs = hrs.length ? [...Array(hrs[hrs.length - 1] - hrs[0] + 1)].map((_, i) => hrs[0] + i) : [];
+        const maxH = Math.max(0, ...[...hours.values()].map((x) => x.s));
+        const busiest = [...hours.entries()].sort((a, b) => b[1].s - a[1].s)[0];
+        h += sec('Sales by hour' + (busiest ? ` <span class="small">· busiest ${pad(busiest[0])}:00</span>` : ''), tableHtml(['Hour', 'Bills started', 'Items', 'Sales', ''],
+          allHrs.map((hr) => { const x = hours.get(hr) || { s: 0, n: 0, b: new Set() }; return [pad(hr) + ':00 - ' + pad(hr + 1) + ':00', x.b.size, x.n, money(x.s), `<span class="barcell">${bar(x.s, maxH)}</span>`]; })));
+
+        // By day (only for ranges longer than one day)
+        if (days > 1) {
+          const byD = group(orders, (o) => ymd(orderDate(o)));
+          const dRows = [];
+          for (let d = from; d <= to; d = addDays(d, 1)) {
+            const list = byD.get(ymd(d)) || [];
+            const a = analyse(list);
+            dRows.push({ d, s: a.sales, b: a.bills.length, items: a.items, avg: a.avgBill });
+          }
+          const maxD = Math.max(...dRows.map((r) => r.s));
+          h += sec('Sales by day', tableHtml(['Day', 'Bills', 'Items', 'Avg bill', 'Sales', ''],
+            dRows.map((r) => [r.d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), r.b, r.items, r.b ? money(r.avg) : '-', money(r.s), `<span class="barcell">${bar(r.s, maxD)}</span>`]),
+            ['Total', A.bills.length, A.items, money(A.avgBill), money(A.sales), '']));
+          const byWd = group(dRows.filter((r) => r.b), (r) => r.d.getDay());
+          if (days >= 14) {
+            const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            h += sec('Average day of the week', tableHtml(['Day', 'Days open', 'Avg sales'],
+              [1, 2, 3, 4, 5, 6, 0].filter((d) => byWd.has(d)).map((d) => [names[d], byWd.get(d).length, money(sum(byWd.get(d), (r) => r.s) / byWd.get(d).length)])));
+          }
+        }
+
+        // Bills list
+        h += sec('All bills', tableHtml(['Table', 'Waiter', 'Time', 'Items', 'Status', 'Amount'],
+          A.bills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table)), esc(b.waiter),
+            (days > 1 ? new Date(b.start).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' : '') + new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            b.items, b.paid ? 'Paid' : '<b style="color:var(--warn)">Open</b>', money(b.total)]),
+          ['Total', '', '', A.items, '', money(A.sales)]));
+
+        $('out').innerHTML = h;
+        const more = $('moreItems');
+        if (more) more.onclick = () => { showAllItems = !showAllItems; render(); };
+      }
+
+      // ---------- export ----------
+      $('csvBtn').onclick = () => {
+        const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const rows = [['Date', 'Time', 'Table', 'Waiter', 'Bill', 'Extra order', 'Paid', 'Item', 'Section', 'Choices', 'Note', 'Qty', 'Price', 'Line total']];
+        orders.forEach((o) => {
+          const d = orderDate(o);
+          (o.items || []).forEach((i) => rows.push([ymd(d), d.toTimeString().slice(0, 5), tableLabel(o.table), normName(o.waiter), o.billId || o.id, o.extra ? 'Yes' : 'No', o.paid ? 'Yes' : 'No',
+            i.name, catOf[i.id] || 'Other', i.choices || '', i.note || '', i.qty, Number(i.price).toFixed(2), (i.qty * i.price).toFixed(2)]));
+        });
+        const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = cfg.restaurantId + '-sales-' + $('from').value + ($('to').value !== $('from').value ? '-to-' + $('to').value : '') + '.csv';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      $('printBtn').onclick = () => window.print();
+
+      // Refresh the "updated" time and roll over to a new day at midnight when looking at today.
+      setInterval(() => { if (!$('liveNote').classList.contains('hidden') && ymd(new Date()) !== $('to').value && $('from').value === $('to').value) setPreset('today'); }, 60000);
+
+      App.whenSignedIn(() => setPreset('today'));
+    </script>
+  </body>
+</html>
