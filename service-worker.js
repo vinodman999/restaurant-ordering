@@ -1,5 +1,5 @@
 // Bump the version number after changing any file so phones pick up the new copy.
-const CACHE_NAME = 'orders-v5';
+const CACHE_NAME = 'orders-v6';
 const APP_SHELL = ['./', './index.html', './kitchen.html', './style.css', './config.js', './menu.js', './shared.js', './manifest.json', './manifest-kitchen.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -14,7 +14,7 @@ service cloud.firestore {
                     && request.resource.data.status == 'new'
                     && request.resource.data.paid == false;
       allow update: if isStaff()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime', 'paid', 'paidTime'])
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime', 'statusBy', 'readyTime', 'servedTime', 'paid', 'paidTime', 'paidBy'])
                     && request.resource.data.status in ['new', 'ready', 'served', 'done'];
       allow delete: if false;
     }

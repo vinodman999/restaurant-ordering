@@ -397,25 +397,53 @@ window.MENU = {
           "id": "extras-8",
           "no": 8,
           "name": "Rice or Khichadi (Small)",
-          "price": 3.5
+          "price": 3.5,
+          "choices": [
+            {
+              "label": "Rice or Khichadi",
+              "list": "rice",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "extras-9",
           "no": 9,
           "name": "Rice or Khichadi (Large)",
-          "price": 6
+          "price": 6,
+          "choices": [
+            {
+              "label": "Rice or Khichadi",
+              "list": "rice",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "extras-10",
           "no": 10,
           "name": "Dal or Kadhi (Small)",
-          "price": 3
+          "price": 3,
+          "choices": [
+            {
+              "label": "Dal or Kadhi",
+              "list": "dal",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "extras-11",
           "no": 11,
           "name": "Dal or Kadhi (Large)",
-          "price": 6
+          "price": 6,
+          "choices": [
+            {
+              "label": "Dal or Kadhi",
+              "list": "dal",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "extras-12",
@@ -601,25 +629,53 @@ window.MENU = {
           "id": "takeaway-7",
           "no": 7,
           "name": "Rice or Khichadi (Medium)",
-          "price": 3
+          "price": 3,
+          "choices": [
+            {
+              "label": "Rice or Khichadi",
+              "list": "rice",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "takeaway-8",
           "no": 8,
           "name": "Rice or Khichadi (Large)",
-          "price": 4
+          "price": 4,
+          "choices": [
+            {
+              "label": "Rice or Khichadi",
+              "list": "rice",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "takeaway-9",
           "no": 9,
           "name": "Dal or Kadhi (Medium)",
-          "price": 3
+          "price": 3,
+          "choices": [
+            {
+              "label": "Dal or Kadhi",
+              "list": "dal",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "takeaway-10",
           "no": 10,
           "name": "Dal or Kadhi (Large)",
-          "price": 4
+          "price": 4,
+          "choices": [
+            {
+              "label": "Dal or Kadhi",
+              "list": "dal",
+              "pick": 1
+            }
+          ]
         }
       ]
     },
@@ -717,6 +773,14 @@ window.MENU = {
       "Bhinda (Okra)",
       "Ringan (Aubergine)",
       "Val (Beans)"
+    ],
+    "rice": [
+      "Rice",
+      "Khichadi"
+    ],
+    "dal": [
+      "Dal",
+      "Kadhi"
     ]
   }
 };

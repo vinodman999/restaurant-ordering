@@ -80,7 +80,7 @@
     <script>
       const { cfg, menu, money, esc, tableLabel, timeOf } = App;
       const $ = (id) => document.getElementById(id);
-      let waiter = localStorage.getItem('waiterName') || '';
+      let waiter = App.staffName();
       let table = null;
       let cart = []; // {key,id,name,price,qty,note}
       let orders = [];
@@ -88,12 +88,13 @@
       document.title = cfg.restaurantName + ' - Waiter';
       $('title').textContent = cfg.restaurantName;
 
+      // Name button: change the name on this phone, or sign the phone out.
       function askWaiter() {
-        const n = prompt('Your name (shown to the kitchen).\nType SIGN OUT to sign this phone out.', waiter || '');
+        const n = prompt('Change your name, or type SIGN OUT to sign this phone out.', waiter || '');
         if (n && n.trim().toUpperCase() === 'SIGN OUT') return App.signOut();
         if (n && n.trim()) {
           waiter = n.trim();
-          localStorage.setItem('waiterName', waiter);
+          App.setStaffName(waiter);
         }
         $('waiterBtn').textContent = waiter || 'Set name';
       }
@@ -375,7 +376,10 @@
 
       // ----- Live updates -----
       let prevReady = null;
-      App.whenSignedIn(() => App.watchOrders(
+      App.whenSignedIn(() => {
+        waiter = App.staffName();
+        $('waiterBtn').textContent = waiter || 'Set name';
+        return App.watchOrders(
         (list) => {
           orders = list;
           const readyMine = list.filter((o) => o.waiter === waiter && !o.paid && st(o) === 'ready').map((o) => o.id);
@@ -389,7 +393,8 @@
           renderMine();
         },
         (err) => banner('Connection problem: ' + err.message),
-      ));
+      );
+      }, { askName: true });
 
       renderTables();
       renderMine();
