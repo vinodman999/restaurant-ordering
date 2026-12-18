@@ -92,6 +92,11 @@
 
       // Name button: change the name on this phone, or sign the phone out.
       function askWaiter() {
+        // A personal login: the name is set by the admin (Staff logins page), so only offer to sign out.
+        if (App.loginName()) {
+          if (confirm('Signed in as ' + App.loginName() + '. Sign this phone out?')) App.signOut();
+          return;
+        }
         const n = prompt('Change your name, or type SIGN OUT to sign this phone out.', waiter || '');
         if (n && n.trim().toUpperCase() === 'SIGN OUT') return App.signOut();
         if (n && n.trim()) {

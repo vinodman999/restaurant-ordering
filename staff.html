@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#7a2430" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Staff" />
+    <link rel="manifest" href="manifest-staff.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Staff logins</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .in-text { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 16px; background: #fff; }
+      .person { display: flex; align-items: center; gap: 10px; background: var(--card); padding: 10px 12px; border-radius: 10px; margin-top: 6px; }
+      .person div { flex: 1; min-width: 0; }
+      .person .small { overflow: hidden; text-overflow: ellipsis; }
+      .mini { background: #e9e1d4; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+      .mini.danger { color: #b0262d; }
+      .box { background: #efe7da; border-radius: 12px; padding: 12px; margin-top: 18px; }
+      .box h3 { margin: 0 0 4px; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script>window.IS_ADMIN = true; // admin login only</script>
+    <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="icon" href="./" aria-label="Home">&#8962;</a>
+      <h1 id="title">Staff logins</h1>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+    <main class="view" style="max-width: 560px; margin: 0 auto">
+      <p class="small">Each waiter signs in with their own email and password. Their nickname goes on every order they send, so nobody has to type a name.</p>
+      <div id="list"><p class="empty">Loading...</p></div>
+
+      <form id="addForm" class="box">
+        <h3>Add a staff login</h3>
+        <input name="nick" class="in-text" placeholder="Nickname (shown on orders), e.g. Sam" maxlength="20" required />
+        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Email" required />
+        <input name="pw" class="in-text" type="text" autocomplete="new-password" placeholder="Password (at least 6 characters)" minlength="6" required />
+        <p class="small">Give the waiter this email and password to sign in once on their phone.</p>
+        <button class="primary wide">Add login</button>
+      </form>
+      <p class="small" style="margin-top: 24px">
+        Removing someone stops their login working in the app straight away.
+        The shared staff login (if you still use one, e.g. for the kitchen) keeps working and asks for a name.
+        <br /><span id="who"></span> · <button id="signOutBtn" class="mini">Sign out</button>
+      </p>
+    </main>
+    <div id="toast" class="toast hidden"></div>
+    <script>
+      const { cfg, esc } = App;
+      const $ = (id) => document.getElementById(id);
+      document.title = cfg.restaurantName + ' - Staff logins';
+      let users = {}; // email -> nickname
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => t.classList.add('hidden'), 3000);
+      }
+      function banner(msg) { $('banner').textContent = msg || ''; $('banner').classList.toggle('hidden', !msg); }
+      const save = () => App.staffDoc().set({
+        users,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedBy: (App.auth.currentUser && App.auth.currentUser.email) || '',
+      });
+
+      function render() {
+        const emails = Object.keys(users).sort((a, b) => users[a].localeCompare(users[b]));
+        $('list').innerHTML = emails.length
+          ? emails.map((e) => `<div class="person" data-e="${esc(e)}"><div><b>${esc(users[e])}</b><div class="small">${esc(e)}</div></div>
+              <button class="mini" data-act="rename">Rename</button>
+              <button class="mini" data-act="reset">Reset password</button>
+              <button class="mini danger" data-act="remove">Remove</button></div>`).join('')
+          : '<p class="empty">No staff logins yet. Add one below.</p>';
+      }
+      $('list').onclick = (ev) => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        const e = b.closest('.person').dataset.e;
+        const act = b.dataset.act;
+        if (act === 'rename') {
+          const n = (prompt('New nickname for ' + e, users[e]) || '').trim();
+          if (!n || n === users[e]) return;
+          users[e] = n;
+          save().then(() => toast('Renamed. New orders show ' + n + '.'), (err) => banner('Not saved: ' + err.message));
+        } else if (act === 'reset') {
+          if (!confirm('Email a password reset link to ' + e + '?')) return;
+          App.auth.sendPasswordResetEmail(e).then(() => toast('Reset email sent to ' + e), (err) => banner('Could not send: ' + err.message));
+        } else if (act === 'remove') {
+          if (!confirm('Remove ' + users[e] + '? Their login will stop working in the app.')) return;
+          delete users[e];
+          save().then(() => toast('Removed'), (err) => banner('Not saved: ' + err.message));
+        }
+      };
+
+      $('addForm').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        const nick = f.nick.value.trim();
+        const email = f.email.value.trim().toLowerCase();
+        const pw = f.pw.value;
+        if (users[email]) return banner(email + ' is already on the list as ' + users[email] + '.');
+        if (Object.values(users).some((n) => n.toLowerCase() === nick.toLowerCase())) return banner('Someone is already called ' + nick + '. Pick another nickname.');
+        f.querySelector('button').disabled = true;
+        banner('');
+        // Create the login on a separate Firebase app, so the admin stays signed in here.
+        const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
+        let note = '';
+        try {
+          await tmp.auth().createUserWithEmailAndPassword(email, pw);
+          await tmp.auth().signOut();
+        } catch (err) {
+          if (err.code === 'auth/email-already-in-use') note = ' This email already had a login, so its old password still applies (use Reset password to change it).';
+          else { banner('Could not add: ' + err.message); f.querySelector('button').disabled = false; tmp.delete(); return; }
+        }
+        tmp.delete();
+        users[email] = nick;
+        try {
+          await save();
+          f.reset();
+          banner(note.trim());
+          toast(nick + ' added');
+        } catch (err) {
+          delete users[email];
+          banner('Not saved: ' + err.message);
+        }
+        f.querySelector('button').disabled = false;
+      };
+
+      $('signOutBtn').onclick = () => App.signOut();
+
+      App.whenSignedIn(() => {
+        $('who').textContent = 'Signed in as ' + ((App.auth && App.auth.currentUser && App.auth.currentUser.email) || '');
+        if (!App.ready) return banner('Not connected: add your Firebase settings to config.js.');
+        App.staffDoc().onSnapshot(
+          (snap) => { users = (snap.exists && snap.data().users) || {}; banner(''); render(); },
+          (err) => banner('Could not load staff list: ' + err.message + ' (are the new Firebase rules published?)'),
+        );
+      });
+    </script>
+  </body>
+</html>

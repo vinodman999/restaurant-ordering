@@ -6,28 +6,40 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null && request.auth.token.email in ['ADMIN_EMAIL_HERE'];
     }
-    function isStaff() {
-      return request.auth != null && (request.auth.token.email in ['STAFF_EMAIL_HERE'] || isAdmin());
+    // Staff = the shared staff login, the admin, or anyone the admin added on the Staff logins page (staff.html).
+    function staffPath(restaurantId) {
+      return /databases/$(database)/documents/restaurants/$(restaurantId)/settings/staff;
+    }
+    function isStaff(restaurantId) {
+      return request.auth != null && (
+        request.auth.token.email in ['STAFF_EMAIL_HERE'] || isAdmin()
+        || (exists(staffPath(restaurantId)) && request.auth.token.email.lower() in get(staffPath(restaurantId)).data.users)
+      );
     }
     // The menu: every phone reads it, only the admin can change it (menu editor, admin.html).
     match /restaurants/{restaurantId}/settings/menu {
-      allow read: if isStaff();
+      allow read: if isStaff(restaurantId);
       allow write: if isAdmin()
                    && request.resource.data.categories is list
                    && request.resource.data.choiceLists is map;
+    }
+    // The staff list: { users: { email: nickname } }. Waiter phones read it to get their nickname; only the admin changes it.
+    match /restaurants/{restaurantId}/settings/staff {
+      allow read: if isStaff(restaurantId);
+      allow write: if isAdmin() && request.resource.data.users is map;
     }
     // Lets the admin pages (reports, menu editor) check that the admin login was used. The document doesn't need to exist.
     match /restaurants/{restaurantId}/settings/adminCheck {
       allow read: if isAdmin();
     }
     match /restaurants/{restaurantId}/orders/{orderId} {
-      allow read: if isStaff();
-      allow create: if isStaff()
+      allow read: if isStaff(restaurantId);
+      allow create: if isStaff(restaurantId)
                     && request.resource.data.items is list
                     && request.resource.data.items.size() > 0
                     && request.resource.data.status == 'new'
                     && request.resource.data.paid == false;
-      allow update: if isStaff()
+      allow update: if isStaff(restaurantId)
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime', 'statusBy', 'readyTime', 'servedTime', 'paid', 'paidTime', 'paidBy'])
                     && request.resource.data.status in ['new', 'ready', 'served', 'done'];
       allow delete: if false;
