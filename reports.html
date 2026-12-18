@@ -50,12 +50,14 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script>window.IS_ADMIN = true; window.WATCH_MENU = true; // admin login only</script>
     <script src="config.js"></script>
     <script src="menu.js"></script>
     <script src="shared.js"></script>
   </head>
   <body>
     <header class="bar">
+      <a class="icon" href="./" aria-label="Home">&#8962;</a>
       <h1 id="title">Reports</h1>
       <span id="liveTag" class="chip hidden">Live</span>
     </header>
@@ -123,7 +125,7 @@
         [...$('presets').children].forEach((b) => b.classList.remove('active'));
         $('out').innerHTML = '<p class="empty">Loading…</p>';
         if (!App.ready) return;
-        const ref = firebase.firestore().collection('restaurants').doc(cfg.restaurantId).collection('orders')
+        const ref = App.db.collection('restaurants').doc(cfg.restaurantId).collection('orders')
           .where('clientTime', '>=', from.getTime()).where('clientTime', '<', to.getTime()).orderBy('clientTime', 'asc');
         // onSnapshot keeps today's report up to date as orders come in.
         unsub = ref.onSnapshot(

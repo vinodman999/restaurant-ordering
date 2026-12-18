@@ -16,6 +16,10 @@ service cloud.firestore {
                    && request.resource.data.categories is list
                    && request.resource.data.choiceLists is map;
     }
+    // Lets the admin pages (reports, menu editor) check that the admin login was used. The document doesn't need to exist.
+    match /restaurants/{restaurantId}/settings/adminCheck {
+      allow read: if isAdmin();
+    }
     match /restaurants/{restaurantId}/orders/{orderId} {
       allow read: if isStaff();
       allow create: if isStaff()

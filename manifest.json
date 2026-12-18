@@ -1,6 +1,6 @@
 {
-  "name": "Restaurant Orders",
-  "short_name": "Orders",
+  "name": "Restaurant",
+  "short_name": "Restaurant",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
