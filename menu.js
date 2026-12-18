@@ -470,7 +470,14 @@ window.MENU = {
           "no": 1,
           "name": "Soft Drink",
           "price": 2.5,
-          "note": "Coke, Tango, 7up"
+          "note": "Coke, Tango, 7up",
+          "choices": [
+            {
+              "label": "Drink",
+              "list": "softdrink",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "cold-2",
@@ -563,7 +570,14 @@ window.MENU = {
           "no": 5,
           "name": "Ice Cream",
           "price": 5,
-          "note": "Vanilla, Strawberry, Chocolate"
+          "note": "Vanilla, Strawberry, Chocolate",
+          "choices": [
+            {
+              "label": "Flavour",
+              "list": "icecream",
+              "pick": 1
+            }
+          ]
         },
         {
           "id": "hot-6",
@@ -782,6 +796,16 @@ window.MENU = {
     "dal": [
       "Dal",
       "Kadhi"
+    ],
+    "softdrink": [
+      "Coke",
+      "Tango",
+      "7up"
+    ],
+    "icecream": [
+      "Vanilla",
+      "Strawberry",
+      "Chocolate"
     ]
   }
 };
