@@ -78,7 +78,8 @@
     <div id="toast" class="toast hidden"></div>
 
     <script>
-      const { cfg, menu, money, esc, tableLabel, timeOf } = App;
+      const { cfg, money, esc, tableLabel, timeOf } = App;
+      let menu = App.menu;
       const $ = (id) => document.getElementById(id);
       let waiter = App.staffName();
       let table = null;
@@ -199,16 +200,31 @@
 
       // ----- Menu -----
       function sections() {
-        return menu.categories.filter((c) => !c.takeawayOnly || table === 'takeaway');
+        // Hidden items and sections (switched off in the menu editor) are left out.
+        return menu.categories
+          .filter((c) => !c.hidden && (!c.takeawayOnly || table === 'takeaway'))
+          .map((c) => Object.assign({}, c, { items: (c.items || []).filter((i) => !i.hidden) }))
+          .filter((c) => c.items.length);
       }
       function openTable(t) {
         table = t === 'takeaway' ? 'takeaway' : Number(t);
         cart = [];
         $('orderNote').value = '';
+        renderMenu();
+        const prev = openTickets(table);
         $('title').textContent = tableLabel(table);
         $('tablesView').classList.add('hidden');
         $('menuView').classList.remove('hidden');
         $('backBtn').classList.remove('hidden');
+        $('already').innerHTML = prev.length
+          ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${i.qty} x ${esc(i.name)}`)).join(', ') +
+            '<br><span class="small">Anything you send now goes to the kitchen as an extra order and is added to the same bill.</span>'
+          : '';
+        $('already').classList.toggle('hidden', !prev.length);
+        window.scrollTo(0, 0);
+        renderCart();
+      }
+      function renderMenu() {
         const secs = sections();
         $('catBar').innerHTML = secs.map((c) => `<button data-c="${c.id}">${esc(c.name)}</button>`).join('');
         $('menuList').innerHTML = secs
@@ -224,14 +240,6 @@
                 .join(''),
           )
           .join('');
-        const prev = openTickets(table);
-        $('already').innerHTML = prev.length
-          ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${i.qty} x ${esc(i.name)}`)).join(', ') +
-            '<br><span class="small">Anything you send now goes to the kitchen as an extra order and is added to the same bill.</span>'
-          : '';
-        $('already').classList.toggle('hidden', !prev.length);
-        window.scrollTo(0, 0);
-        renderCart();
       }
       function closeTable() {
         if (cart.length && !confirm('Discard this unsent order?')) return;
@@ -250,8 +258,18 @@
         if (b) document.getElementById('cat-' + b.dataset.c).scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
 
-      const itemById = {};
-      menu.categories.forEach((c) => c.items.forEach((i) => (itemById[i.id] = i)));
+      let itemById = {};
+      function indexMenu() {
+        itemById = {};
+        menu.categories.forEach((c) => (c.items || []).forEach((i) => (itemById[i.id] = i)));
+      }
+      indexMenu();
+      // The admin changed the menu: use it straight away (an order being taken keeps its basket).
+      App.onMenu((m) => {
+        menu = m;
+        indexMenu();
+        if (table !== null) { renderMenu(); renderCart(); }
+      });
 
       function qtyOf(id) {
         return cart.filter((l) => l.id === id).reduce((s, l) => s + l.qty, 0);

@@ -1,10 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only the staff sign-in can see or send orders.
-    // Change the email below to the staff account you create in Firebase Authentication.
+    // Change the two emails below to the accounts you create in Firebase Authentication.
+    // The admin login can change the menu; it can also do everything the staff login can.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email in ['ADMIN_EMAIL_HERE'];
+    }
     function isStaff() {
-      return request.auth != null && request.auth.token.email in ['STAFF_EMAIL_HERE'];
+      return request.auth != null && (request.auth.token.email in ['STAFF_EMAIL_HERE'] || isAdmin());
+    }
+    // The menu: every phone reads it, only the admin can change it (menu editor, admin.html).
+    match /restaurants/{restaurantId}/settings/menu {
+      allow read: if isStaff();
+      allow write: if isAdmin()
+                   && request.resource.data.categories is list
+                   && request.resource.data.choiceLists is map;
     }
     match /restaurants/{restaurantId}/orders/{orderId} {
       allow read: if isStaff();

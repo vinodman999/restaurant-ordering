@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#7a2430" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Menu" />
+    <link rel="manifest" href="manifest-admin.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Menu editor</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .sec { background: #efe7da; border-radius: 12px; padding: 10px; margin-bottom: 14px; }
+      .sec.off { opacity: .6; }
+      .row { display: flex; align-items: center; gap: 8px; }
+      .sec-name { flex: 1; font-weight: 700; color: var(--brand); }
+      .in-text { padding: 10px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 16px; background: #fff; min-width: 0; }
+      .mini { background: #e9e1d4; border-radius: 8px; padding: 8px 10px; font-size: 15px; }
+      .mini.danger { color: #b0262d; }
+      .checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 2px; font-size: 15px; }
+      .checks label { display: flex; align-items: center; gap: 6px; }
+      .checks input { width: 20px; height: 20px; }
+      .aitem { display: flex; align-items: center; gap: 10px; background: var(--card); padding: 10px 12px; border-radius: 10px; margin-top: 6px; text-align: left; width: 100%; }
+      .aitem.off { opacity: .55; }
+      .aitem .no { color: var(--muted); font-size: 13px; min-width: 22px; }
+      .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eee; color: var(--muted); margin-left: 6px; }
+      .tag.hid { background: #fde2e2; color: #b0262d; }
+      .field { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); }
+      .field .in-text, .field select { width: 100%; margin-top: 4px; color: var(--ink); }
+      .crow { display: grid; grid-template-columns: 1fr 1fr 64px 40px; gap: 6px; margin-top: 6px; }
+      .crow .in-text, .crow select { width: 100%; padding: 8px; }
+      .opt { display: flex; gap: 6px; margin-top: 6px; }
+      .opt .in-text { flex: 1; }
+      .x { width: 40px; border-radius: 8px; background: #e9e1d4; color: #b0262d; font-size: 18px; }
+      .dirty { background: #ffd666 !important; color: #222 !important; font-weight: 700; }
+      .sheet-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script>window.IS_ADMIN = true; // signs in with the admin login, separate from the staff login</script>
+    <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 id="title">Menu editor</h1>
+      <button id="saveBtn" class="chip">Saved</button>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+
+    <main class="view">
+      <div class="tabs">
+        <button class="tab active" data-tab="items">Menu items</button>
+        <button class="tab" data-tab="lists">Choice lists</button>
+      </div>
+      <div id="itemsView"><p class="empty">Loading the menu...</p></div>
+      <div id="listsView" class="hidden"></div>
+      <p class="small" style="margin-top: 24px">
+        Changes reach every phone as soon as you press <strong>Save</strong>. Prices on orders already sent don't change.
+        <br /><span id="who"></span> · <button id="signOutBtn" class="mini">Sign out</button>
+      </p>
+      <div class="spacer"></div>
+    </main>
+
+    <!-- Edit one item -->
+    <div id="sheet" class="sheet hidden">
+      <div class="sheet-body">
+        <div class="sheet-head">
+          <h2 id="sheetTitle">Item</h2>
+          <button id="closeSheet" class="icon" aria-label="Close">&#10005;</button>
+        </div>
+        <label class="field">Name<input id="fName" class="in-text" /></label>
+        <div class="row">
+          <label class="field" style="flex: 1">Price (<span id="cur"></span>)<input id="fPrice" class="in-text" type="number" inputmode="decimal" step="0.01" min="0" /></label>
+          <label class="field" style="width: 90px">Menu no.<input id="fNo" class="in-text" type="number" inputmode="numeric" min="0" /></label>
+        </div>
+        <label class="field">Description (optional)<input id="fNote" class="in-text" placeholder="e.g. 3 Roti, 1 Veg Curry, Rice, Dal" /></label>
+        <label class="field">Section<select id="fSec" class="in-text"></select></label>
+        <div class="checks"><label><input id="fHidden" type="checkbox" /> Hidden (sold out or off the menu for now)</label></div>
+        <label class="field">Choices the waiter must pick (for thalis and combos)</label>
+        <div class="small">Pick a list and how many to choose, e.g. Curry from "curry", 2.</div>
+        <div id="fChoices"></div>
+        <button id="addChoiceRow" class="mini" style="margin-top: 8px">+ Add a choice</button>
+        <div class="sheet-btns">
+          <button id="doneItem" class="primary" style="flex: 1">Done</button>
+          <button id="upItem" class="mini">Move up</button>
+          <button id="downItem" class="mini">Move down</button>
+          <button id="delItem" class="mini danger">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script>
+      const { cfg, esc, money } = App;
+      const $ = (id) => document.getElementById(id);
+      document.title = cfg.restaurantName + ' - Menu editor';
+      $('title').textContent = 'Menu editor';
+      $('cur').textContent = cfg.currencySymbol;
+
+      let m = null; // the menu being edited
+      let dirty = false;
+      let editing = null; // { ci, ii } of the item open in the sheet
+
+      const clone = (x) => JSON.parse(JSON.stringify(x));
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => t.classList.add('hidden'), 2500);
+      }
+      function banner(msg) {
+        $('banner').innerHTML = msg || '';
+        $('banner').classList.toggle('hidden', !msg);
+      }
+      function setDirty(d) {
+        dirty = d;
+        $('saveBtn').textContent = d ? 'Save' : 'Saved';
+        $('saveBtn').classList.toggle('dirty', d);
+      }
+      window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+      const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+      const newId = (prefix) => slug(prefix) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      function listUse(key) {
+        let n = 0;
+        m.categories.forEach((c) => c.items.forEach((i) => (i.choices || []).forEach((ch) => { if (ch.list === key) n++; })));
+        return n;
+      }
+
+      // ---------- Menu items ----------
+      function renderItems() {
+        $('itemsView').innerHTML =
+          m.categories
+            .map(
+              (c, ci) => `<section class="sec ${c.hidden ? 'off' : ''}" data-ci="${ci}">
+            <div class="row">
+              <input class="in-text sec-name" value="${esc(c.name)}" aria-label="Section name" />
+              <button class="mini" data-act="secUp" aria-label="Move section up">&#8593;</button>
+              <button class="mini" data-act="secDown" aria-label="Move section down">&#8595;</button>
+            </div>
+            <div class="checks">
+              <label><input type="checkbox" class="sec-ta" ${c.takeawayOnly ? 'checked' : ''} /> Takeaway only</label>
+              <label><input type="checkbox" class="sec-hid" ${c.hidden ? 'checked' : ''} /> Hide whole section</label>
+              <button class="mini danger" data-act="secDel">Delete section</button>
+            </div>
+            ${c.items
+              .map(
+                (i, ii) => `<button class="aitem ${i.hidden ? 'off' : ''}" data-ii="${ii}">
+              <span class="no">${i.no != null && i.no !== '' ? esc(i.no) : ''}</span>
+              <span class="grow">${esc(i.name)}${i.hidden ? '<span class="tag hid">Hidden</span>' : ''}${i.choices && i.choices.length ? '<span class="tag">Choices</span>' : ''}
+                ${i.note ? `<div class="small">${esc(i.note)}</div>` : ''}</span>
+              <span class="price">${money(i.price)}</span></button>`,
+              )
+              .join('')}
+            <button class="mini" data-act="addItem" style="margin-top: 8px">+ Add item</button>
+          </section>`,
+            )
+            .join('') + `<button id="addSec" class="primary wide">+ Add section</button>`;
+      }
+      $('itemsView').addEventListener('input', (e) => {
+        const sec = e.target.closest('[data-ci]');
+        if (!sec) return;
+        const c = m.categories[sec.dataset.ci];
+        if (e.target.classList.contains('sec-name')) c.name = e.target.value;
+        if (e.target.classList.contains('sec-ta')) c.takeawayOnly = e.target.checked;
+        if (e.target.classList.contains('sec-hid')) { c.hidden = e.target.checked; sec.classList.toggle('off', c.hidden); }
+        setDirty(true);
+      });
+      $('itemsView').addEventListener('click', (e) => {
+        if (e.target.id === 'addSec') {
+          const name = prompt('Name of the new section?');
+          if (!name || !name.trim()) return;
+          m.categories.push({ id: newId(name), name: name.trim(), takeawayOnly: false, items: [] });
+          setDirty(true);
+          renderItems();
+          return;
+        }
+        const sec = e.target.closest('[data-ci]');
+        if (!sec) return;
+        const ci = Number(sec.dataset.ci);
+        const c = m.categories[ci];
+        const act = e.target.closest('[data-act]') && e.target.closest('[data-act]').dataset.act;
+        const item = e.target.closest('.aitem');
+        if (item) return openItem(ci, Number(item.dataset.ii));
+        if (act === 'secUp' && ci > 0) [m.categories[ci - 1], m.categories[ci]] = [m.categories[ci], m.categories[ci - 1]];
+        else if (act === 'secDown' && ci < m.categories.length - 1) [m.categories[ci + 1], m.categories[ci]] = [m.categories[ci], m.categories[ci + 1]];
+        else if (act === 'secDel') {
+          if (!confirm(`Delete the section "${c.name}" and its ${c.items.length} item(s)? To take it off the menu for now, tick "Hide whole section" instead.`)) return;
+          m.categories.splice(ci, 1);
+        } else if (act === 'addItem') {
+          const maxNo = c.items.reduce((mx, i) => Math.max(mx, Number(i.no) || 0), 0);
+          c.items.push({ id: newId(c.id), no: maxNo + 1, name: '', price: 0 });
+          setDirty(true);
+          renderItems();
+          return openItem(ci, c.items.length - 1, true);
+        } else return;
+        setDirty(true);
+        renderItems();
+      });
+
+      // ---------- Item sheet ----------
+      function listOptions(selected) {
+        return Object.keys(m.choiceLists || {}).map((k) => `<option ${k === selected ? 'selected' : ''}>${esc(k)}</option>`).join('');
+      }
+      function choiceRow(ch) {
+        return `<div class="crow">
+          <input class="in-text c-label" placeholder="Label, e.g. Curry" value="${esc(ch.label || '')}" />
+          <select class="in-text c-list">${listOptions(ch.list)}</select>
+          <input class="in-text c-pick" type="number" min="1" max="9" value="${Number(ch.pick) || 1}" aria-label="How many" />
+          <button class="x" aria-label="Remove choice">&#10005;</button></div>`;
+      }
+      function openItem(ci, ii, isNew) {
+        editing = { ci, ii, isNew };
+        const i = m.categories[ci].items[ii];
+        $('sheetTitle').textContent = isNew ? 'New item' : 'Edit item';
+        $('fName').value = i.name || '';
+        $('fPrice').value = i.price != null ? i.price : '';
+        $('fNo').value = i.no != null ? i.no : '';
+        $('fNote').value = i.note || '';
+        $('fSec').innerHTML = m.categories.map((c, k) => `<option value="${k}" ${k === ci ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+        $('fHidden').checked = !!i.hidden;
+        $('fChoices').innerHTML = (i.choices || []).map(choiceRow).join('');
+        $('upItem').disabled = $('downItem').disabled = !!isNew;
+        $('sheet').classList.remove('hidden');
+        if (isNew) setTimeout(() => $('fName').focus(), 50);
+      }
+      $('addChoiceRow').onclick = () => {
+        if (!Object.keys(m.choiceLists || {}).length) return toast('Add a choice list first (Choice lists tab)');
+        $('fChoices').insertAdjacentHTML('beforeend', choiceRow({ label: '', list: Object.keys(m.choiceLists)[0], pick: 1 }));
+      };
+      $('fChoices').onclick = (e) => { if (e.target.closest('.x')) e.target.closest('.crow').remove(); };
+      function closeSheet() {
+        // A new item closed without a name is thrown away.
+        if (editing && editing.isNew && !m.categories[editing.ci].items[editing.ii].name) m.categories[editing.ci].items.splice(editing.ii, 1);
+        editing = null;
+        $('sheet').classList.add('hidden');
+        renderItems();
+      }
+      $('closeSheet').onclick = closeSheet;
+      $('doneItem').onclick = () => {
+        const { ci, ii } = editing;
+        const name = $('fName').value.trim();
+        const price = Number($('fPrice').value);
+        if (!name) return toast('Please type a name');
+        if ($('fPrice').value === '' || !isFinite(price) || price < 0) return toast('Please type a price, e.g. 4.50');
+        const choices = [...$('fChoices').querySelectorAll('.crow')].map((r) => ({
+          label: r.querySelector('.c-label').value.trim(),
+          list: r.querySelector('.c-list').value,
+          pick: Math.max(1, Math.min(9, parseInt(r.querySelector('.c-pick').value, 10) || 1)),
+        }));
+        if (choices.some((c) => !c.label || !c.list)) return toast('Each choice needs a label and a list');
+        const it = m.categories[ci].items[ii];
+        it.name = name;
+        it.price = Math.round(price * 100) / 100;
+        const no = $('fNo').value.trim();
+        if (no === '') delete it.no; else it.no = Number(no);
+        const note = $('fNote').value.trim();
+        if (note) it.note = note; else delete it.note;
+        if ($('fHidden').checked) it.hidden = true; else delete it.hidden;
+        if (choices.length) it.choices = choices; else delete it.choices;
+        const to = Number($('fSec').value);
+        if (to !== ci) {
+          m.categories[ci].items.splice(ii, 1);
+          m.categories[to].items.push(it);
+        }
+        editing = null;
+        $('sheet').classList.add('hidden');
+        setDirty(true);
+        renderItems();
+      };
+      function moveItem(d) {
+        const { ci, ii } = editing;
+        const items = m.categories[ci].items;
+        const j = ii + d;
+        if (j < 0 || j >= items.length) return;
+        [items[ii], items[j]] = [items[j], items[ii]];
+        editing.ii = j;
+        setDirty(true);
+        renderItems();
+        toast('Moved ' + (d < 0 ? 'up' : 'down'));
+      }
+      $('upItem').onclick = () => moveItem(-1);
+      $('downItem').onclick = () => moveItem(1);
+      $('delItem').onclick = () => {
+        const { ci, ii, isNew } = editing;
+        const it = m.categories[ci].items[ii];
+        if (!isNew && !confirm(`Delete "${it.name}"? To take it off the menu for now, tick Hidden instead.`)) return;
+        m.categories[ci].items.splice(ii, 1);
+        editing = null;
+        $('sheet').classList.add('hidden');
+        setDirty(true);
+        renderItems();
+      };
+
+      // ---------- Choice lists ----------
+      function renderLists() {
+        const lists = m.choiceLists || {};
+        $('listsView').innerHTML =
+          `<p class="small">These are the options waiters pick from for thalis and combos (roti, curry, rice/khichdi, dal/kadhi...). An item uses a list through its "Choices".</p>` +
+          Object.keys(lists)
+            .map(
+              (k) => `<section class="sec" data-list="${esc(k)}">
+            <div class="row"><strong class="grow" style="color: var(--brand)">${esc(k)}</strong><span class="small">used by ${listUse(k)} choice(s)</span>
+              <button class="mini danger" data-act="delList">Delete list</button></div>
+            ${lists[k].map((o, oi) => `<div class="opt" data-oi="${oi}"><input class="in-text opt-in" value="${esc(o)}" /><button class="x" aria-label="Remove">&#10005;</button></div>`).join('')}
+            <div class="opt"><input class="in-text new-opt" placeholder="New option, e.g. Bajra Rotla" /><button class="mini" data-act="addOpt">Add</button></div>
+          </section>`,
+            )
+            .join('') +
+          `<div class="opt"><input id="newList" class="in-text" placeholder="New list name, e.g. sweet" /><button id="addList" class="primary">Add list</button></div>`;
+      }
+      $('listsView').addEventListener('input', (e) => {
+        if (!e.target.classList.contains('opt-in')) return;
+        const k = e.target.closest('[data-list]').dataset.list;
+        m.choiceLists[k][e.target.closest('[data-oi]').dataset.oi] = e.target.value;
+        setDirty(true);
+      });
+      function addOpt(sec) {
+        const inp = sec.querySelector('.new-opt');
+        const v = inp.value.trim();
+        if (!v) return;
+        m.choiceLists[sec.dataset.list].push(v);
+        setDirty(true);
+        renderLists();
+        document.querySelector(`[data-list="${CSS.escape(sec.dataset.list)}"] .new-opt`).focus();
+      }
+      $('listsView').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.classList.contains('new-opt')) addOpt(e.target.closest('[data-list]'));
+        if (e.key === 'Enter' && e.target.id === 'newList') $('addList').click();
+      });
+      $('listsView').addEventListener('click', (e) => {
+        if (e.target.id === 'addList') {
+          const k = slug($('newList').value).replace(/-/g, '');
+          if (!$('newList').value.trim()) return;
+          m.choiceLists = m.choiceLists || {};
+          if (m.choiceLists[k]) return toast('There is already a list called ' + k);
+          m.choiceLists[k] = [];
+          setDirty(true);
+          renderLists();
+          return;
+        }
+        const sec = e.target.closest('[data-list]');
+        if (!sec) return;
+        const k = sec.dataset.list;
+        if (e.target.closest('[data-act=addOpt]')) return addOpt(sec);
+        if (e.target.closest('.x')) {
+          m.choiceLists[k].splice(Number(e.target.closest('[data-oi]').dataset.oi), 1);
+        } else if (e.target.closest('[data-act=delList]')) {
+          if (listUse(k)) return toast(`"${k}" is used by ${listUse(k)} item choice(s). Remove those choices first.`);
+          if (!confirm(`Delete the list "${k}"?`)) return;
+          delete m.choiceLists[k];
+        } else return;
+        setDirty(true);
+        renderLists();
+      });
+
+      // ---------- Tabs ----------
+      document.querySelectorAll('.tab').forEach((b) => {
+        b.onclick = () => {
+          document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
+          const lists = b.dataset.tab === 'lists';
+          $('itemsView').classList.toggle('hidden', lists);
+          $('listsView').classList.toggle('hidden', !lists);
+          lists ? renderLists() : renderItems();
+        };
+      });
+
+      // ---------- Load and save ----------
+      function cleanMenu(src) {
+        const x = clone(src);
+        delete x.updatedAt;
+        delete x.updatedBy;
+        x.categories = (x.categories || []).map((c) => Object.assign({}, c, { items: c.items || [] }));
+        x.choiceLists = x.choiceLists || {};
+        return x;
+      }
+      function problems() {
+        // Empty options are dropped; an item can't point at a list that no longer exists.
+        Object.keys(m.choiceLists).forEach((k) => (m.choiceLists[k] = m.choiceLists[k].map((o) => String(o).trim()).filter(Boolean)));
+        for (const c of m.categories) {
+          if (!c.name.trim()) return 'Every section needs a name.';
+          for (const i of c.items) {
+            if (!i.name) return `An item in "${c.name}" has no name.`;
+            for (const ch of i.choices || []) {
+              if (!m.choiceLists[ch.list]) return `"${i.name}" uses the list "${ch.list}", which no longer exists.`;
+              if (!m.choiceLists[ch.list].length) return `The list "${ch.list}" (used by "${i.name}") is empty.`;
+            }
+          }
+        }
+        return '';
+      }
+      $('saveBtn').onclick = async () => {
+        if (!dirty || !m) return;
+        const p = problems();
+        if (p) return alert(p);
+        m.categories.forEach((c) => (c.name = c.name.trim()));
+        $('saveBtn').textContent = 'Saving...';
+        try {
+          const data = clone(m);
+          data.restaurant = cfg.restaurantName;
+          data.updatedBy = (App.auth.currentUser && App.auth.currentUser.email) || '';
+          data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+          await App.menuDoc().set(data);
+          setDirty(false);
+          banner('');
+          toast('Saved. Phones now show the new menu.');
+        } catch (err) {
+          $('saveBtn').textContent = 'Save';
+          if (err.code === 'permission-denied') banner('This login is not allowed to change the menu. Tap <strong>Sign out</strong> below and sign in with the admin email.');
+          else alert('Could not save: ' + err.message);
+        }
+      };
+      $('signOutBtn').onclick = () => {
+        if (dirty && !confirm('You have unsaved changes. Sign out anyway?')) return;
+        dirty = false;
+        App.signOut();
+      };
+
+      App.whenSignedIn(async () => {
+        if (!App.ready) {
+          m = cleanMenu(App.fileMenu);
+          banner('Not connected: add your Firebase settings to config.js.');
+          return renderItems();
+        }
+        $('who').textContent = 'Signed in as ' + ((App.auth.currentUser && App.auth.currentUser.email) || '');
+        try {
+          const snap = await App.menuDoc().get();
+          if (snap.exists) {
+            m = cleanMenu(snap.data());
+          } else {
+            m = cleanMenu(App.fileMenu);
+            setDirty(true);
+            banner('The menu has not been saved online yet. This is the starting menu from menu.js: check it and press <strong>Save</strong> to put it on every phone.');
+          }
+          renderItems();
+        } catch (err) {
+          $('itemsView').innerHTML = '';
+          banner(err.code === 'permission-denied'
+            ? 'This login is not allowed to open the menu editor. Tap <strong>Sign out</strong> below and sign in with the admin email.'
+            : 'Could not load the menu: ' + esc(err.message));
+        }
+      });
+    </script>
+  </body>
+</html>

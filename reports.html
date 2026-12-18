@@ -134,7 +134,9 @@
 
       // ---------- maths ----------
       const catOf = {};
-      (App.menu && App.menu.categories || []).forEach((c) => c.items.forEach((i) => (catOf[i.id] = c.name)));
+      function indexMenu() { (App.menu && App.menu.categories || []).forEach((c) => (c.items || []).forEach((i) => (catOf[i.id] = c.name))); }
+      indexMenu();
+      App.onMenu(() => { indexMenu(); if (orders.length) render(); });
       const r2 = (n) => Math.round(n * 100) / 100;
       const normName = (s) => (String(s || '').trim() || 'Unknown').replace(/\s+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       function group(list, keyFn) { const m = new Map(); list.forEach((x) => { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
@@ -274,7 +276,7 @@
           const ch = [...choiceMap.entries()].map(([k, n]) => { const [l, v] = k.split('\u0000'); return { l, v, n }; }).sort((a, b) => a.l.localeCompare(b.l) || b.n - a.n);
           right += sec('Popular choices (curry, roti, etc.)', tableHtml(['Choice', 'Type', 'Times picked'], ch.map((c) => [esc(c.v), esc(c.l), c.n])));
         }
-        const leastSold = (App.menu && App.menu.categories || []).flatMap((c) => c.items.map((i) => ({ i, c }))).filter(({ i }) => !itemMap.has(i.id));
+        const leastSold = (App.menu && App.menu.categories || []).flatMap((c) => (c.items || []).map((i) => ({ i, c }))).filter(({ i }) => !itemMap.has(i.id));
         if (leastSold.length && days >= 7) {
           right += sec('Not ordered in this period', `<p class="small">${leastSold.map(({ i }) => esc(i.name)).join(', ')}</p>`);
         }

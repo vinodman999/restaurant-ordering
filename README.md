@@ -6,15 +6,17 @@ Waiters take orders on their phones and the kitchen sees them straight away. It'
 - `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
 - `reports.html`: sales reports for the manager (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
 - `config.js`: restaurant name, number of tables and Firebase settings
-- `menu.js`: the menu (names, prices, sections)
+- `admin.html`: menu editor for the admin (add, change, hide or delete items, prices, sections and the thali choice lists)
+- `menu.js`: the starting menu, copied into Firebase the first time the admin saves in the menu editor
 
 ## Using it for another restaurant
-Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, Firebase settings) and `menu.js`.
+Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, Firebase settings) and `menu.js` (or leave `menu.js` and build the menu in the menu editor).
 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
 2. **Staff sign-in**: in Firebase, Build > Authentication > Get started > Email/Password > Enable. Then Users > Add user, e.g. `staff@yourrestaurant.com` with a strong password. All staff phones and the kitchen use this one login (each phone signs in once and stays signed in).
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` with the staff email from step 2, and click Publish. Now only that login can see or send orders.
+   **Admin sign-in**: add a second user, e.g. `admin@yourrestaurant.com`, with a different password that only the owner knows. Only this login can change the menu.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` and `ADMIN_EMAIL_HERE` with the two emails from step 2, and click Publish. Now only those logins can see or send orders, and only the admin can change the menu.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
@@ -24,8 +26,14 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 ## Reports
 Open `<app link>/reports.html` (add it to the home screen like the others). It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet. It uses the same staff sign-in, so anyone with that login can open it.
 
-## Changing the menu or files later
-Edit `menu.js` on GitHub, then bump the version in `service-worker.js` (e.g. `orders-v1` to `orders-v2`) so phones pick up the change.
+## Changing the menu
+Open `<app link>/admin.html` and sign in with the **admin** email (this does not sign the phone out of the waiter app). The first time, it shows the starting menu from `menu.js`: press **Save** to put it online.
+- **Menu items**: tap an item to change its name, price, description, menu number or section, to tick **Hidden** (sold out or off the menu for now), to move it up or down, or to delete it. Each section has **+ Add item**, a name you can type over, arrows to reorder it, and ticks for **Takeaway only** and **Hide whole section**.
+- **Choice lists**: the options waiters pick from for thalis (roti, curry, rice/khichdi, dal/kadhi). Add, rename or remove options, or add a new list. On an item, **+ Add a choice** links it to a list and says how many to pick.
+- Press **Save** (top right, yellow when there are unsaved changes). Every phone switches to the new menu straight away. Orders already sent keep their old prices.
+
+## Changing the code later
+Edit the files on GitHub, then bump the version in `service-worker.js` (e.g. `orders-v1` to `orders-v2`) so phones pick up the change.
 
 ## Is it safe for the repo to be public?
 Yes. The code has no passwords in it. The Firebase settings in `config.js` only say which Firebase project to talk to; they are meant to be public. What protects the orders is the staff sign-in plus the security rules.
