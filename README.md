@@ -3,7 +3,7 @@
 Waiters take orders on their phones and the kitchen sees them straight away. It's a web app hosted free on GitHub Pages, installed from the browser (no app store), with Firebase passing orders between phones.
 
 - `index.html`: waiter app (pick a table, add items and notes, send)
-- `kitchen.html`: kitchen screen (new orders beep; tap **Ready** to tell the waiter, **Done** to clear)
+- `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
 - `config.js`: restaurant name, number of tables and Firebase settings
 - `menu.js`: the menu (names, prices, sections)
 

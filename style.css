@@ -60,3 +60,4 @@ h3 { margin: 18px 0 8px; color: var(--brand); scroll-margin-top: 110px; }
 .login-card h2 { margin: 0 0 4px; color: var(--brand); }
 .login-card input { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 16px; }
 .login-card .err { color: #c0262d; min-height: 1em; }
+select.choice { width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 16px; background: #fff; }

@@ -21,6 +21,7 @@
       .t-items { list-style: none; padding: 0; margin: 10px 0; font-size: 19px; }
       .t-items li { padding: 4px 0; border-bottom: 1px dashed #e3dccf; }
       .t-items b { display: inline-block; min-width: 34px; }
+      .t-choice { color: #1d4ed8; font-size: 16px; padding-left: 34px; }
       .t-note { color: #c0262d; font-size: 15px; font-weight: 600; padding-left: 34px; }
       .t-onote { background: #fff3cd; padding: 6px 8px; border-radius: 6px; font-size: 15px; margin-bottom: 8px; }
       .t-btns { display: flex; gap: 8px; }
@@ -107,11 +108,10 @@
             return `<div class="ticket ${o.status === 'ready' ? 'ready' : m >= 20 ? 'late' : ''}" data-id="${o.id}">
               <div class="t-head"><strong>${esc(tableLabel(o.table))}${o.extra ? ' <span class="extra">EXTRA</span>' : ''}</strong><span class="t-meta">${timeOf(o)} · ${m} min · ${esc(o.waiter || '')}</span></div>
               <ul class="t-items">${o.items
-                .map((i) => `<li><b>${i.qty} x</b>${esc(i.name)}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
+                .map((i) => `<li><b>${i.qty} x</b>${esc(i.name)}${i.choices ? `<div class="t-choice">${esc(i.choices)}</div>` : ''}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
                 .join('')}</ul>
               ${o.note ? `<div class="t-onote">${esc(o.note)}</div>` : ''}
               <div class="t-btns">
-                ${o.status === 'ready' ? '' : '<button class="b-ready" data-s="ready">Ready</button>'}
                 <button class="b-done" data-s="done">Done</button>
               </div></div>`;
           })

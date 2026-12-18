@@ -48,6 +48,18 @@
       <button id="reviewBtn" class="primary wide">Review order</button>
     </footer>
 
+    <!-- Choices sheet (thalis / combos) -->
+    <div id="choiceSheet" class="sheet hidden">
+      <div class="sheet-body">
+        <div class="sheet-head">
+          <h2 id="choiceTitle"></h2>
+          <button id="closeChoice" class="icon" aria-label="Close">&#10005;</button>
+        </div>
+        <div id="choiceFields"></div>
+        <button id="addChoice" class="primary wide" style="margin-top: 14px">Add to order</button>
+      </div>
+    </div>
+
     <!-- Review sheet -->
     <div id="sheet" class="sheet hidden">
       <div class="sheet-body">
@@ -211,7 +223,7 @@
         return cart.filter((l) => l.id === id).reduce((s, l) => s + l.qty, 0);
       }
       function add(id, d) {
-        let line = cart.find((l) => l.id === id && !l.note);
+        let line = cart.find((l) => l.id === id && !l.note && !l.choices);
         if (d > 0) {
           if (!line) cart.push((line = { key: id + ':' + Date.now(), id, name: itemById[id].name, price: itemById[id].price, qty: 0, note: '' }));
           line.qty += d;
@@ -226,7 +238,41 @@
       $('menuList').onclick = (e) => {
         const row = e.target.closest('.item');
         if (!row) return;
-        add(row.dataset.id, e.target.closest('.minus') ? -1 : 1);
+        const minus = !!e.target.closest('.minus');
+        if (!minus && itemById[row.dataset.id].choices) return openChoices(row.dataset.id);
+        add(row.dataset.id, minus ? -1 : 1);
+      };
+
+      // ----- Choices for thalis / combos (set up in menu.js) -----
+      let choiceItem = null;
+      function openChoices(id) {
+        choiceItem = itemById[id];
+        $('choiceTitle').textContent = choiceItem.name;
+        const lists = menu.choiceLists || {};
+        $('choiceFields').innerHTML = choiceItem.choices
+          .map((c, gi) => {
+            let html = `<label class="lbl">${esc(c.label)}${c.pick > 1 ? ` (choose ${c.pick})` : ''}</label>`;
+            for (let k = 0; k < c.pick; k++)
+              html += `<select class="choice" data-g="${gi}"><option value="">Choose...</option>${(lists[c.list] || [])
+                .map((o) => `<option>${esc(o)}</option>`)
+                .join('')}</select>`;
+            return html;
+          })
+          .join('');
+        $('choiceSheet').classList.remove('hidden');
+      }
+      $('closeChoice').onclick = () => $('choiceSheet').classList.add('hidden');
+      $('addChoice').onclick = () => {
+        const sels = [...$('choiceFields').querySelectorAll('select')];
+        if (sels.some((x) => !x.value)) return toast('Please choose every option');
+        const parts = choiceItem.choices.map((c, gi) => {
+          const v = sels.filter((x) => x.dataset.g == gi).map((x) => x.value);
+          return c.label + ': ' + v.join(', ');
+        });
+        const it = choiceItem;
+        cart.push({ key: it.id + ':' + Date.now(), id: it.id, name: it.name, price: it.price, qty: 1, note: '', choices: parts.join(' | ') });
+        $('choiceSheet').classList.add('hidden');
+        renderCart();
       };
 
       function renderCart() {
@@ -244,7 +290,7 @@
         $('cartLines').innerHTML = cart
           .map(
             (l, idx) => `<div class="line" data-i="${idx}">
-              <div class="line-top"><span class="grow">${esc(l.name)}</span>
+              <div class="line-top"><span class="grow">${esc(l.name)}${l.choices ? `<div class="small">${esc(l.choices)}</div>` : ''}</span>
               <div class="qty in"><button class="minus">&minus;</button><span class="n">${l.qty}</span><button class="plus">+</button></div></div>
               <input class="note" placeholder="Note (e.g. no onions, extra spicy)" value="${esc(l.note)}" /></div>`,
           )
@@ -277,7 +323,7 @@
           const res = await App.sendOrder({
             table,
             waiter,
-            items: cart.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price, note: l.note.trim() })),
+            items: cart.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price, note: l.note.trim(), choices: l.choices || '' })),
             note: $('orderNote').value.trim(),
             extra: openCount(table) > 0, // table already has an order in the kitchen
           });
