@@ -56,6 +56,19 @@
   }
   if (auth) auth.onAuthStateChanged((u) => u && watchMenu());
 
+  // Staff logins made by the admin on staff.html: restaurants/{id}/settings/staff = { users: { email: nickname } }.
+  function staffDoc() {
+    return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('staff') : null;
+  }
+  // The nickname the admin gave this login, or '' (e.g. the shared staff login or the kitchen).
+  let loginName = '';
+  function lookUpNickname(user) {
+    if (!user || !staffDoc()) return Promise.resolve('');
+    return staffDoc().get()
+      .then((snap) => ((snap.exists && snap.data().users) || {})[String(user.email || '').toLowerCase()] || '')
+      .catch(() => '');
+  }
+
   function ordersRef() {
     return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('orders') : null;
   }
@@ -152,18 +165,15 @@
     box.className = 'login hidden';
     box.innerHTML = `<form class="login-card">
         <h2>${esc(cfg.restaurantName)}</h2><p class="small">${window.IS_ADMIN ? 'Admin sign-in' : 'Staff sign-in'} (only needed once on this device)</p>
-        <input name="name" placeholder="Your name (shown on orders)" ${opts.askName ? 'required' : ''} value="${esc(staffName())}" />
         <input name="email" type="email" autocomplete="username" placeholder="${window.IS_ADMIN ? 'Admin' : 'Staff'} email" required />
         <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
         <p class="err small"></p>
         <button class="primary wide">Sign in</button></form>`;
     document.body.appendChild(box);
-    if (!opts.askName) box.querySelector('[name=name]').remove();
     const form = box.querySelector('form');
     form.onsubmit = (e) => {
       e.preventDefault();
       form.querySelector('.err').textContent = '';
-      if (opts.askName) setStaffName(form.name.value.trim());
       auth.signInWithEmailAndPassword(form.email.value.trim(), form.pw.value).catch(() => {
         form.querySelector('.err').textContent = 'Wrong email or password.';
       });
@@ -172,7 +182,7 @@
     const nameBox = document.createElement('div');
     nameBox.className = 'login hidden';
     nameBox.innerHTML = `<form class="login-card"><h2>${esc(cfg.restaurantName)}</h2>
-        <p class="small">Your name (asked once on this device)</p>
+        <p class="small">Your name, shown on orders (asked once on this device)</p>
         <input name="name" placeholder="Your name" required /><button class="primary wide" style="margin-top:12px">Continue</button></form>`;
     document.body.appendChild(nameBox);
     let signedIn = false;
@@ -190,7 +200,17 @@
       go();
     };
     auth.onAuthStateChanged((user) => {
-      if (!user || !window.IS_ADMIN) return show(user);
+      if (!user) { loginName = ''; return show(user); }
+      if (!window.IS_ADMIN) {
+        // Waiter app: the name on orders comes from the nickname the admin set for this login.
+        // Only the shared staff login (no nickname) is asked for a name, once per phone.
+        if (!opts.askName) return show(user);
+        return lookUpNickname(user).then((nick) => {
+          loginName = nick;
+          if (nick) setStaffName(nick);
+          show(user);
+        });
+      }
       // Admin pages: make sure this is the admin login, not the staff one. Only the admin email
       // may read settings/adminCheck (see firestore.rules); anyone else is signed out again.
       db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('adminCheck').get({ source: 'server' })
@@ -204,6 +224,7 @@
   }
 
   function signOut() {
+    if (!window.IS_ADMIN && !window.IS_KITCHEN) localStorage.removeItem('waiterName'); // next person on this phone gets their own name
     return auth ? auth.signOut().then(() => location.reload()) : Promise.resolve();
   }
 
@@ -211,5 +232,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
 })();

@@ -6,6 +6,7 @@ Waiters take orders on their phones and the kitchen sees them straight away. It'
 - `waiter.html`: waiter app (pick a table, add items and notes, send)
 - `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
 - `reports.html`: sales reports for the admin (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
+- `staff.html`: staff logins for the admin (add a waiter with email, password and nickname; the nickname goes on their orders)
 - `config.js`: restaurant name, number of tables and Firebase settings
 - `admin.html`: menu editor for the admin (add, change, hide or delete items, prices, sections and the thali choice lists)
 - `menu.js`: the starting menu, copied into Firebase the first time the admin saves in the menu editor
@@ -15,7 +16,7 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
-2. **Staff sign-in**: in Firebase, Build > Authentication > Get started > Email/Password > Enable. Then Users > Add user, e.g. `staff@yourrestaurant.com` with a strong password. All staff phones and the kitchen use this one login (each phone signs in once and stays signed in).
+2. **Staff sign-in**: in Firebase, Build > Authentication > Get started > Email/Password > Enable. Then Users > Add user, e.g. `staff@yourrestaurant.com` with a strong password. The kitchen (and anyone without their own login) uses this one login and is asked for a name once per phone. Waiters get their own login: once the rules below are published, the admin adds them on the home screen under **Staff logins** with email, password and nickname, and the nickname goes on their orders automatically. Each phone signs in once and stays signed in.
    **Admin sign-in**: add a second user, e.g. `admin@yourrestaurant.com`, with a different password that only the owner knows. Only this login can change the menu.
 3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` and `ADMIN_EMAIL_HERE` with the two emails from step 2, and click Publish. Now only those logins can see or send orders, and only the admin can open Reports and change the menu. Paste the rules again whenever `firestore.rules` changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
@@ -23,7 +24,7 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 ## Installing on phones
 Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen. It opens on the home screen: tap **Take orders** (waiters) or **Kitchen**. Every screen has a ⌂ button to come back.
 - **Kitchen**: tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
-- **Admin**: the Reports and Menu editor buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
+- **Admin**: the Reports, Menu editor and Staff logins buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
 
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
