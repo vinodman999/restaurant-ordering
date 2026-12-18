@@ -61,6 +61,18 @@
       </div>
     </div>
 
+    <!-- Takeaway chooser: start a new takeaway bill or add to one that is still open -->
+    <div id="taSheet" class="sheet hidden">
+      <div class="sheet-body">
+        <div class="sheet-head">
+          <h2>Takeaway</h2>
+          <button id="closeTa" class="icon" aria-label="Close">&#10005;</button>
+        </div>
+        <button id="newTa" class="primary wide" style="margin: 10px 0 14px">+ New takeaway order</button>
+        <div id="taList"></div>
+      </div>
+    </div>
+
     <!-- Review sheet -->
     <div id="sheet" class="sheet hidden">
       <div class="sheet-body">
@@ -86,6 +98,8 @@
       const $ = (id) => document.getElementById(id);
       let waiter = App.staffName();
       let table = null;
+      let taBill = null; // takeaway: the open bill being added to (null = a new takeaway)
+      let taName = ''; // takeaway: customer's name or number, shown on the kitchen ticket and the bill
       let cart = []; // {key,id,name,price,qty,note}
       let orders = [];
 
@@ -128,7 +142,13 @@
 
       // ----- Tables -----
       // A table's bill stays open until the waiter marks it paid. Everything sent before then joins it.
+      // A takeaway is different: every new takeaway customer gets their own bill, so only the takeaway
+      // picked in the chooser counts (taBill), not every unpaid takeaway.
       function openTickets(t) {
+        if (t === 'takeaway') return taBill ? orders.filter((o) => !o.paid && (o.billId || o.id) === taBill) : [];
+        return orders.filter((o) => String(o.table) === String(t) && !o.paid);
+      }
+      function anyOpen(t) {
         return orders.filter((o) => String(o.table) === String(t) && !o.paid);
       }
       function openCount(t) {
@@ -140,7 +160,7 @@
         if (cfg.allowTakeaway) list.push('takeaway');
         $('tableGrid').innerHTML = list
           .map((t) => {
-            const n = openCount(t);
+            const n = anyOpen(t).length;
             return `<button class="table ${t === 'takeaway' ? 'ta' : ''} ${n ? 'busy' : ''}" data-t="${t}">
               <span>${t === 'takeaway' ? 'Takeaway' : t}</span>${n ? `<small>${orders.some((o) => String(o.table) === String(t) && !o.paid && st(o) === 'ready') ? 'Ready to serve' : 'Open bill'}</small>` : ''}</button>`;
           })
@@ -151,7 +171,46 @@
         if (!b) return;
         if (!waiter) askWaiter();
         if (!waiter) return;
-        openTable(b.dataset.t);
+        if (b.dataset.t === 'takeaway') chooseTakeaway();
+        else openTable(b.dataset.t);
+      };
+
+      // ----- Takeaway chooser -----
+      function takeawayBills() {
+        return bills().filter((tix) => tix[0].table === 'takeaway');
+      }
+      function chooseTakeaway() {
+        const open = takeawayBills();
+        if (!open.length) return newTakeaway();
+        $('taList').innerHTML = '<p class="small">Or add to a takeaway that is still open:</p>' + open
+          .map((tix) => `<button class="ta-pick wide" data-bill="${esc(tix[0].billId || tix[0].id)}">
+              <span class="card-head"><strong>${esc(tableLabel('takeaway', tix[0].customer))}</strong><span>${timeOf(tix[0])}</span><strong>${money(tix.reduce((s, o) => s + (o.total || 0), 0))}</strong></span>
+              <span class="small">${tix.flatMap((o) => o.items.map((i) => i.qty + ' x ' + esc(i.name))).join(', ')}</span></button>`)
+          .join('');
+        $('taSheet').classList.remove('hidden');
+      }
+      function newTakeaway() {
+        // Suggest the next number today; the waiter can type the customer's name instead.
+        const today = App.localDate(new Date());
+        const n = new Set(orders.filter((o) => o.table === 'takeaway' && o.createdDate === today).map((o) => o.billId || o.id)).size + 1;
+        const name = prompt('New takeaway: customer name or number', '#' + n);
+        if (name === null) return;
+        $('taSheet').classList.add('hidden');
+        taBill = null;
+        taName = name.trim() || '#' + n;
+        openTable('takeaway');
+      }
+      $('newTa').onclick = newTakeaway;
+      $('closeTa').onclick = () => $('taSheet').classList.add('hidden');
+      $('taList').onclick = (e) => {
+        const b = e.target.closest('.ta-pick');
+        if (!b) return;
+        const tix = orders.filter((o) => !o.paid && (o.billId || o.id) === b.dataset.bill);
+        if (!tix.length) return;
+        $('taSheet').classList.add('hidden');
+        taBill = b.dataset.bill;
+        taName = tix[0].customer || '';
+        openTable('takeaway');
       };
 
       document.querySelectorAll('.tab').forEach((b) => {
@@ -188,7 +247,7 @@
                 const total = tix.reduce((s, o) => s + (o.total || 0), 0);
                 const allServed = tix.every((o) => st(o) === 'served');
                 return `<div class="bill" data-bill="${esc(tix[0].billId || tix[0].id)}">
-                  <div class="card-head"><strong>${esc(tableLabel(tix[0].table))}</strong><span>${timeOf(tix[0])}</span><strong>${money(total)}</strong></div>
+                  <div class="card-head"><strong>${esc(tableLabel(tix[0].table, tix[0].customer))}</strong><span>${timeOf(tix[0])}</span><strong>${money(total)}</strong></div>
                   ${tix
                     .map(
                       (o) => `<div class="card st-${st(o)}" data-id="${o.id}">
@@ -234,7 +293,7 @@
             ${cfg.billPhone ? `<div>Tel ${esc(cfg.billPhone)}</div>` : ''}
             ${cfg.vatRegistered !== false && cfg.vatNumber ? `<div>VAT No. ${esc(cfg.vatNumber)}</div>` : ''}</div>
           <div class="pb-rule"></div>
-          <div class="pb-line"><span>${esc(tableLabel(tix[0].table))}</span><span>Bill ${esc(billNo)}</span></div>
+          <div class="pb-line"><span>${esc(tableLabel(tix[0].table, tix[0].customer))}</span><span>Bill ${esc(billNo)}</span></div>
           <div class="pb-line"><span>${now.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
           ${waiters ? `<div>Served by ${esc(waiters)}</div>` : ''}
           <div class="pb-rule"></div>
@@ -261,8 +320,8 @@
           const billId = e.target.closest('[data-bill]').dataset.bill;
           const tix = orders.filter((o) => !o.paid && (o.billId || o.id) === billId);
           if (tix.some((o) => st(o) !== 'served') && !confirm('Some items are not marked served yet. Mark the bill paid anyway?')) return;
-          if (!tix.some((o) => st(o) !== 'served') && !confirm('Mark ' + tableLabel(tix[0].table) + ' as paid?')) return;
-          App.markPaid(tix.map((o) => o.id)).then(() => toast(tableLabel(tix[0].table) + ' paid and cleared')).catch((err) => alert('Could not update: ' + err.message));
+          if (!tix.some((o) => st(o) !== 'served') && !confirm('Mark ' + tableLabel(tix[0].table, tix[0].customer) + ' as paid?')) return;
+          App.markPaid(tix.map((o) => o.id)).then(() => toast(tableLabel(tix[0].table, tix[0].customer) + ' paid and cleared')).catch((err) => alert('Could not update: ' + err.message));
         }
       };
 
@@ -280,7 +339,7 @@
         $('orderNote').value = '';
         renderMenu();
         const prev = openTickets(table);
-        $('title').textContent = tableLabel(table);
+        $('title').textContent = tableLabel(table, table === 'takeaway' ? taName : '');
         $('tablesView').classList.add('hidden');
         $('menuView').classList.remove('hidden');
         $('backBtn').classList.remove('hidden');
@@ -313,6 +372,8 @@
       function closeTable() {
         if (cart.length && !confirm('Discard this unsent order?')) return;
         table = null;
+        taBill = null;
+        taName = '';
         cart = [];
         $('title').textContent = cfg.restaurantName;
         $('menuView').classList.add('hidden');
@@ -408,7 +469,7 @@
         $('cartBar').classList.toggle('hidden', !count || !table);
         $('reviewBtn').textContent = `Review order: ${count} item${count === 1 ? '' : 's'}, ${money(total)}`;
         $('cartTotal').textContent = money(total);
-        $('sheetTitle').textContent = tableLabel(table);
+        $('sheetTitle').textContent = tableLabel(table, table === 'takeaway' ? taName : '');
         $('cartLines').innerHTML = cart
           .map(
             (l, idx) => `<div class="line" data-i="${idx}">
@@ -449,6 +510,7 @@
             note: $('orderNote').value.trim(),
             extra: openCount(table) > 0, // table already has an open bill
             billId: openCount(table) ? openTickets(table)[0].billId || openTickets(table)[0].id : null,
+            ...(table === 'takeaway' ? { customer: taName } : {}),
           });
           toast(res.synced ? 'Sent to kitchen' : 'Saved. It will reach the kitchen when the internet is back.');
           cart = [];
@@ -473,7 +535,7 @@
           const readyMine = list.filter((o) => o.waiter === waiter && !o.paid && st(o) === 'ready').map((o) => o.id);
           if (prevReady) {
             const fresh = list.filter((o) => readyMine.includes(o.id) && !prevReady.includes(o.id));
-            fresh.forEach((o) => toast(tableLabel(o.table) + ' is ready to serve'));
+            fresh.forEach((o) => toast(tableLabel(o.table, o.customer) + ' is ready to serve'));
             if (fresh.length && navigator.vibrate) navigator.vibrate([200, 100, 200]);
           }
           prevReady = readyMine;

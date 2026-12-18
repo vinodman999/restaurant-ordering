@@ -102,3 +102,5 @@ a.icon { text-decoration: none; line-height: 1; }
   .pb-row > span:not(:first-child) { text-align: right; min-width: 52px; }
   .pb-head { font-weight: bold; }
 }
+.ta-pick { display: block; text-align: left; background: var(--card); border-radius: 12px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.ta-pick .card-head { display: flex; gap: 10px; justify-content: space-between; margin-bottom: 4px; }
