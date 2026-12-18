@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
   // cache: 'no-cache' asks GitHub for the latest copy, otherwise the browser can reuse an old one for 10 minutes.
   const sameSite = url.origin === self.location.origin;
   e.respondWith(
-    (sameSite ? fetch(req.url, { cache: 'no-cache' }) : fetch(req))
+    (sameSite ? fetch(req.url, { cache: 'no-cache', redirect: req.mode === 'navigate' ? 'manual' : 'follow' }) : fetch(req))
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE_NAME).then((c) => c.put(req, copy));
