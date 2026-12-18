@@ -17,9 +17,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin && !url.hostname.endsWith('gstatic.com')) return; // leave Firebase traffic alone
   // cache: 'no-cache' asks GitHub for the latest copy, otherwise the browser can reuse an old one for 10 minutes.
-  const fresh = url.origin === self.location.origin ? new Request(req, { cache: 'no-cache' }) : req;
+  const sameSite = url.origin === self.location.origin;
   e.respondWith(
-    fetch(fresh)
+    (sameSite ? fetch(req.url, { cache: 'no-cache' }) : fetch(req))
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE_NAME).then((c) => c.put(req, copy));
