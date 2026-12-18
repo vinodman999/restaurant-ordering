@@ -143,8 +143,9 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
 
-  function tableLabel(t) {
-    return t === 'takeaway' ? 'Takeaway' : 'Table ' + t;
+  // Each takeaway is its own bill, named by the customer's name or a number (e.g. "Takeaway - Raj", "Takeaway - #3").
+  function tableLabel(t, customer) {
+    return t === 'takeaway' ? 'Takeaway' + (customer ? ' - ' + customer : '') : 'Table ' + t;
   }
 
   function localDate(d) {
@@ -301,5 +302,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();

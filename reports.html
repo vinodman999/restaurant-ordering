@@ -151,6 +151,7 @@
         const bills = [...group(list, (o) => o.billId || o.id).values()].map((tix) => ({
           id: tix[0].billId || tix[0].id,
           table: tix[0].table,
+          customer: tix[0].customer,
           waiter: normName(tix[0].waiter),
           tickets: tix,
           total: r2(sum(tix, ticketTotal)),
@@ -228,7 +229,7 @@
         // Open bills (unpaid) - useful during service and at close to see what's not settled.
         if (A.openBills.length) {
           h += sec('Open bills (not paid yet)', tableHtml(['Table', 'Waiter', 'Opened', 'Items', 'Amount'],
-            A.openBills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table)), esc(b.waiter), new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), b.items, money(b.total)]),
+            A.openBills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table, b.customer)), esc(b.waiter), new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), b.items, money(b.total)]),
             ['Total', '', '', sum(A.openBills, (b) => b.items), money(sum(A.openBills, (b) => b.total))]));
         }
 
@@ -331,7 +332,7 @@
 
         // Bills list
         h += sec('All bills', tableHtml(['Table', 'Waiter', 'Time', 'Items', 'Status', 'Amount'],
-          A.bills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table)), esc(b.waiter),
+          A.bills.sort((a, b) => a.start - b.start).map((b) => [esc(tableLabel(b.table, b.customer)), esc(b.waiter),
             (days > 1 ? new Date(b.start).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' : '') + new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             b.items, b.paid ? 'Paid' : '<b style="color:var(--warn)">Open</b>', money(b.total)]),
           ['Total', '', '', A.items, '', money(A.sales)]));
@@ -347,7 +348,7 @@
         const rows = [['Date', 'Time', 'Table', 'Waiter', 'Bill', 'Extra order', 'Paid', 'Item', 'Section', 'Choices', 'Note', 'Qty', 'Price', 'Line total'].concat(vatOn ? ['VAT rate', 'VAT'] : [])];
         orders.forEach((o) => {
           const d = orderDate(o);
-          (o.items || []).forEach((i) => rows.push([ymd(d), d.toTimeString().slice(0, 5), tableLabel(o.table), normName(o.waiter), o.billId || o.id, o.extra ? 'Yes' : 'No', o.paid ? 'Yes' : 'No',
+          (o.items || []).forEach((i) => rows.push([ymd(d), d.toTimeString().slice(0, 5), tableLabel(o.table, o.customer), normName(o.waiter), o.billId || o.id, o.extra ? 'Yes' : 'No', o.paid ? 'Yes' : 'No',
             i.name, catOf[i.id] || 'Other', i.choices || '', i.note || '', i.qty, Number(i.price).toFixed(2), (i.qty * i.price).toFixed(2)].concat(vatOn ? (() => {
             const v = App.lineVat(i, o.table === 'takeaway'), g = i.qty * i.price;
             return [(App.vatByCode[v.code] ? App.vatByCode[v.code].label.replace(/ \d+%$/, '') + ' ' : '') + v.rate + '%', ((g * v.rate) / (100 + v.rate)).toFixed(2)];

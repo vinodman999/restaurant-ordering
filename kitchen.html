@@ -108,7 +108,7 @@
           .map((o) => {
             const m = minsAgo(o);
             return `<div class="ticket ${m >= 20 ? 'late' : ''}" data-id="${o.id}">
-              <div class="t-head"><strong>${esc(tableLabel(o.table))}${o.extra ? ' <span class="extra">EXTRA</span>' : ''}</strong><span class="t-meta">${timeOf(o)} · ${m} min · ${esc(o.waiter || '')}</span></div>
+              <div class="t-head"><strong>${esc(tableLabel(o.table, o.customer))}${o.extra ? ' <span class="extra">EXTRA</span>' : ''}</strong><span class="t-meta">${timeOf(o)} · ${m} min · ${esc(o.waiter || '')}</span></div>
               <ul class="t-items">${o.items
                 .map((i) => `<li><b>${i.qty} x</b>${esc(i.name)}${i.choices ? `<div class="t-choice">${esc(i.choices)}</div>` : ''}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
                 .join('')}</ul>
@@ -120,7 +120,7 @@
           .join('');
         const done = orders.filter((o) => o.status !== 'new').sort((a, b) => (a.statusTime || 0) - (b.statusTime || 0)).slice(-8).reverse();
         $('done').innerHTML = done
-          .map((o) => `<div class="card st-done" data-id="${o.id}"><div><strong>${esc(tableLabel(o.table))}</strong> <span class="small">${timeOf(o)} · ${o.items.map((i) => i.qty + ' x ' + esc(i.name)).join(', ')}</span></div>${o.status === 'ready' && !o.paid ? '<button data-s="new">Undo</button>' : ''}</div>`)
+          .map((o) => `<div class="card st-done" data-id="${o.id}"><div><strong>${esc(tableLabel(o.table, o.customer))}</strong> <span class="small">${timeOf(o)} · ${o.items.map((i) => i.qty + ' x ' + esc(i.name)).join(', ')}</span></div>${o.status === 'ready' && !o.paid ? '<button data-s="new">Undo</button>' : ''}</div>`)
           .join('') || '<p class="small">Nothing yet.</p>';
       }
       document.body.addEventListener('click', (e) => {
