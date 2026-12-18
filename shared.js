@@ -70,24 +70,46 @@
   }
 
   // ----- VAT -----
-  // Prices include VAT. An item's rate is item.vat (eaten in) and item.vatTakeaway (takeaway, if different),
-  // both codes from cfg.vatRates. Orders save each line's code and rate, so later menu changes don't alter old bills.
+  // Prices include VAT. Each section has a VAT type (cfg.vatTypes, e.g. "20% eaten in, 0% takeaway") in
+  // section.vatType; an item that differs has its own item.vatType. Orders save each line's code and rate,
+  // so later menu changes don't alter old bills.
   const VAT_RATES = cfg.vatRates && cfg.vatRates.length ? cfg.vatRates : [{ code: 'S', label: 'Standard 20%', rate: 20 }];
   const vatByCode = {};
   VAT_RATES.forEach((r) => (vatByCode[r.code] = r));
+  const VAT_TYPES = cfg.vatTypes && cfg.vatTypes.length ? cfg.vatTypes : [{ code: 'std', label: VAT_RATES[0].label, eatIn: VAT_RATES[0].code, takeaway: VAT_RATES[0].code }];
+  const vatTypeByCode = {};
+  VAT_TYPES.forEach((t) => (vatTypeByCode[t.code] = t));
   function menuItem(id) {
-    for (const c of menu.categories || []) for (const i of c.items || []) if (i.id === id) return i;
+    for (const c of menu.categories || []) for (const i of c.items || []) if (i.id === id) return { item: i, cat: c };
     return null;
   }
-  // The VAT code for a menu item: eaten in, or taken away.
-  function vatCodeFor(item, takeaway) {
-    const c = item ? (takeaway && item.vatTakeaway ? item.vatTakeaway : item.vat) : null;
+  // The VAT type for an item set on the item itself ('' = same as its section). Items saved with the first
+  // version (separate eat-in/takeaway rates in item.vat / item.vatTakeaway) are matched to a type.
+  function itemVatType(item) {
+    if (!item) return '';
+    if (vatTypeByCode[item.vatType]) return item.vatType;
+    if (item.vat || item.vatTakeaway) {
+      const a = item.vat || VAT_RATES[0].code, b = item.vatTakeaway || a;
+      const t = VAT_TYPES.find((x) => x.eatIn === a && x.takeaway === b);
+      if (t) return t.code;
+    }
+    return '';
+  }
+  // The VAT type that applies to an item: its own, else its section's, else the first type.
+  function vatTypeFor(item, cat) {
+    return itemVatType(item) || (cat && vatTypeByCode[cat.vatType] ? cat.vatType : VAT_TYPES[0].code);
+  }
+  // The VAT rate code for an item: eaten in, or taken away.
+  function vatCodeFor(item, takeaway, cat) {
+    const t = vatTypeByCode[vatTypeFor(item, cat)];
+    const c = takeaway ? t.takeaway : t.eatIn;
     return vatByCode[c] ? c : VAT_RATES[0].code;
   }
   // Rate and code for one order line (older orders without VAT saved use today's menu).
   function lineVat(line, takeaway) {
     if (line.vat && vatByCode[line.vat]) return { code: line.vat, rate: line.vatRate != null ? Number(line.vatRate) : vatByCode[line.vat].rate };
-    const code = vatCodeFor(menuItem(line.id), takeaway);
+    const found = menuItem(line.id);
+    const code = vatCodeFor(found && found.item, takeaway, found && found.cat);
     return { code, rate: vatByCode[code].rate };
   }
   const round2 = (n) => Math.round(n * 100) / 100;
@@ -279,5 +301,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, vatRates: VAT_RATES, vatByCode, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();

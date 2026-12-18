@@ -81,11 +81,8 @@
         </div>
         <label class="field">Description (optional)<input id="fNote" class="in-text" placeholder="e.g. 3 Roti, 1 Veg Curry, Rice, Dal" /></label>
         <label class="field">Section<select id="fSec" class="in-text"></select></label>
-        <div class="row vat-row">
-          <label class="field" style="flex: 1">VAT eaten in<select id="fVat" class="in-text"></select></label>
-          <label class="field" style="flex: 1">VAT takeaway<select id="fVatTa" class="in-text"></select></label>
-        </div>
-        <div class="small vat-row">Prices include VAT. Hot food and all drinks: Standard 20% for both. Cold food taken away (and frozen or chilled food to cook at home): Zero-rated for takeaway. Check with your accountant if unsure.</div>
+        <label class="field vat-row">VAT<select id="fVatType" class="in-text"></select></label>
+        <div id="fVatHint" class="small vat-row"></div>
         <div class="checks"><label><input id="fHidden" type="checkbox" /> Hidden (sold out or off the menu for now)</label></div>
         <label class="field">Choices the waiter must pick (for thalis and combos)</label>
         <div class="small">Use this when one menu item has options, e.g. Soft Drink: Coke, Tango, 7up. Pick a list (or make a new one) and how many to choose. To show the options as separate items with their own prices instead, add each as its own item.</div>
@@ -142,6 +139,8 @@
       // ---------- Menu items ----------
       function renderItems() {
         $('itemsView').innerHTML =
+          (vatOn && hasVatSuggestions() ? `<div class="sec small">Prices include VAT. Pick the VAT for each section below; tap an item to set a different VAT for just that item.
+            <button id="vatSuggest" class="mini" style="margin-top: 6px">Fill in suggested VAT for this menu</button></div>` : '') +
           m.categories
             .map(
               (c, ci) => `<section class="sec ${c.hidden ? 'off' : ''}" data-ci="${ci}">
@@ -155,14 +154,13 @@
               <label><input type="checkbox" class="sec-hid" ${c.hidden ? 'checked' : ''} /> Hide whole section</label>
               <button class="mini danger" data-act="secDel">Delete section</button>
             </div>
-            ${vatOn ? `<div class="checks small">Set VAT for all items here:
-              <select class="mini sec-vat" aria-label="VAT eaten in for the whole section"><option value="">Eaten in...</option>${vatOptions('')}</select>
-              <select class="mini sec-vat-ta" aria-label="VAT takeaway for the whole section"><option value="">Takeaway...</option>${vatOptions('')}</select></div>` : ''}
+            ${vatOn ? `<label class="field small">VAT for this section
+              <select class="in-text sec-vat">${vatTypeOptions(App.vatTypeFor(null, c))}</select></label>` : ''}
             ${c.items
               .map(
                 (i, ii) => `<button class="aitem ${i.hidden ? 'off' : ''}" data-ii="${ii}">
               <span class="no">${i.no != null && i.no !== '' ? esc(i.no) : ''}</span>
-              <span class="grow">${esc(i.name)}${i.hidden ? '<span class="tag hid">Hidden</span>' : ''}${i.choices && i.choices.length ? '<span class="tag">Choices</span>' : ''}${vatTag(i)}
+              <span class="grow">${esc(i.name)}${i.hidden ? '<span class="tag hid">Hidden</span>' : ''}${i.choices && i.choices.length ? '<span class="tag">Choices</span>' : ''}${vatTag(i, c)}
                 ${i.note ? `<div class="small">${esc(i.note)}</div>` : ''}</span>
               <span class="price">${money(i.price)}</span></button>`,
               )
@@ -183,24 +181,14 @@
       });
       $('itemsView').addEventListener('change', (e) => {
         const sel = e.target;
-        if (!sel.classList.contains('sec-vat') && !sel.classList.contains('sec-vat-ta')) return;
-        if (!sel.value) return;
-        const c = m.categories[sel.closest('[data-ci]').dataset.ci];
-        const r = App.vatByCode[sel.value];
-        const which = sel.classList.contains('sec-vat') ? 'eaten in' : 'takeaway';
-        if (!confirm(`Set VAT ${which} to ${r.label} for all ${c.items.length} item(s) in "${c.name}"?`)) { sel.value = ''; return; }
-        c.items.forEach((i) => {
-          if (sel.classList.contains('sec-vat')) {
-            const ta = App.vatCodeFor(i, true);
-            i.vat = sel.value;
-            if (ta !== sel.value) i.vatTakeaway = ta; else delete i.vatTakeaway;
-          } else if (sel.value === App.vatCodeFor(i, false)) delete i.vatTakeaway;
-          else i.vatTakeaway = sel.value;
-        });
+        if (!sel.classList.contains('sec-vat')) return;
+        // One VAT type for the whole section; items set to something different keep their own.
+        m.categories[sel.closest('[data-ci]').dataset.ci].vatType = sel.value;
         setDirty(true);
         renderItems();
       });
       $('itemsView').addEventListener('click', (e) => {
+        if (e.target.id === 'vatSuggest') return applyVatSuggestions();
         if (e.target.id === 'addSec') {
           const name = prompt('Name of the new section?');
           if (!name || !name.trim()) return;
@@ -235,18 +223,48 @@
       // ---------- VAT ----------
       const vatOn = cfg.vatRegistered !== false;
       if (!vatOn) document.querySelectorAll('.vat-row').forEach((el) => el.classList.add('hidden'));
-      function vatOptions(selected) {
-        return App.vatRates.map((r) => `<option value="${esc(r.code)}" ${r.code === selected ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+      function vatTypeOptions(selected) {
+        return App.vatTypes.map((t) => `<option value="${esc(t.code)}" ${t.code === selected ? 'selected' : ''}>${esc(t.label)}</option>`).join('');
       }
-      // A small tag on the item list when the VAT isn't the standard rate, e.g. "VAT 0% takeaway".
-      function vatTag(i) {
+      // A tag on the item list when an item's VAT differs from its section, e.g. "VAT: 20% eaten in, 0% takeaway".
+      function vatTag(i, c) {
         if (!vatOn) return '';
-        const def = App.vatRates[0].code, a = App.vatCodeFor(i, false), b = App.vatCodeFor(i, true);
-        const name = (c) => App.vatByCode[c].label.replace(/^Standard |^Reduced |^Zero-rated /, '');
-        if (a === def && b === def) return '';
-        if (a === b) return `<span class="tag">VAT ${esc(name(a))}</span>`;
-        return `<span class="tag">VAT ${esc(name(a))} in / ${esc(name(b))} takeaway</span>`;
+        const own = App.itemVatType(i);
+        if (!own || own === App.vatTypeFor(null, c)) return '';
+        return `<span class="tag">VAT: ${esc(App.vatTypeByCode[own].label)}</span>`;
       }
+      // The starting menu (menu.js) carries suggested VAT types; copy them onto matching sections and items.
+      function hasVatSuggestions() {
+        return (App.fileMenu.categories || []).some((c) => c.vatType || (c.items || []).some((i) => i.vatType));
+      }
+      function applyVatSuggestions() {
+        if (!confirm('Set VAT on every section and item to the suggested types? You can still change any of them before pressing Save.')) return;
+        const secs = {}, items = {};
+        App.fileMenu.categories.forEach((c) => { secs[c.id] = c.vatType; (c.items || []).forEach((i) => (items[i.id] = i.vatType)); });
+        let n = 0;
+        m.categories.forEach((c) => {
+          if (secs[c.id]) { c.vatType = secs[c.id]; n++; }
+          (c.items || []).forEach((i) => {
+            if (!(i.id in items)) return;
+            delete i.vat; delete i.vatTakeaway;
+            if (items[i.id] && items[i.id] !== c.vatType) i.vatType = items[i.id]; else delete i.vatType;
+          });
+        });
+        setDirty(true);
+        renderItems();
+        toast(n ? 'Suggested VAT filled in. Check it, then press Save.' : 'No matching sections found.');
+      }
+      function vatHint() {
+        const v = $('fVatType').value || App.vatTypeFor(null, m.categories[Number($('fSec').value)]);
+        $('fVatHint').textContent = 'Prices include VAT. ' + (App.vatTypeByCode[v].hint ? 'Use this for: ' + App.vatTypeByCode[v].hint + '.' : '');
+      }
+      function fillVatSelect(sel) {
+        const c = m.categories[Number($('fSec').value)];
+        $('fVatType').innerHTML = `<option value="">Same as section (${esc(App.vatTypeByCode[App.vatTypeFor(null, c)].label)})</option>` + vatTypeOptions(sel);
+        vatHint();
+      }
+      $('fVatType').onchange = vatHint;
+      $('fSec').addEventListener('change', () => fillVatSelect($('fVatType').value));
 
       // ---------- Item sheet ----------
       function listOptions(selected) {
@@ -270,8 +288,7 @@
         $('fNote').value = i.note || '';
         $('fSec').innerHTML = m.categories.map((c, k) => `<option value="${k}" ${k === ci ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
         $('fHidden').checked = !!i.hidden;
-        $('fVat').innerHTML = vatOptions(App.vatCodeFor(i, false));
-        $('fVatTa').innerHTML = vatOptions(App.vatCodeFor(i, true));
+        if (vatOn) fillVatSelect(App.itemVatType(i));
         $('fChoices').innerHTML = (i.choices || []).map(choiceRow).join('');
         $('upItem').disabled = $('downItem').disabled = !!isNew;
         $('sheet').classList.remove('hidden');
@@ -333,8 +350,9 @@
         if (note) it.note = note; else delete it.note;
         if ($('fHidden').checked) it.hidden = true; else delete it.hidden;
         if (vatOn) {
-          it.vat = $('fVat').value;
-          if ($('fVatTa').value !== it.vat) it.vatTakeaway = $('fVatTa').value; else delete it.vatTakeaway;
+          delete it.vat; // older separate eat-in / takeaway rates, replaced by the VAT type
+          delete it.vatTakeaway;
+          if ($('fVatType').value) it.vatType = $('fVatType').value; else delete it.vatType;
         }
         if (choices.length) it.choices = choices; else delete it.choices;
         const to = Number($('fSec').value);
