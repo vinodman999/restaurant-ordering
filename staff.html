@@ -36,7 +36,9 @@
     </header>
     <div id="banner" class="banner hidden"></div>
     <main class="view" style="max-width: 560px; margin: 0 auto">
-      <p class="small">Each waiter signs in with their own email and password. Their nickname goes on every order they send, so nobody has to type a name.</p>
+      <p class="small">Each waiter signs in with their own email and password. Their nickname goes on every order they send, so nobody has to type a name.
+        This list shows the logins added on this page. The shared staff login and the admin login are not listed (they are set in the Firebase rules).
+        To give a nickname to a login that already exists in Firebase, add it below with its email; its password stays the same.</p>
       <div id="list"><p class="empty">Loading...</p></div>
 
       <form id="addForm" class="box">
@@ -80,7 +82,7 @@
               <button class="mini" data-act="rename">Rename</button>
               <button class="mini" data-act="reset">Reset password</button>
               <button class="mini danger" data-act="remove">Remove</button></div>`).join('')
-          : '<p class="empty">No staff logins yet. Add one below.</p>';
+          : '<p class="empty">No staff logins added here yet.</p>';
       }
       $('list').onclick = (ev) => {
         const b = ev.target.closest('button');
