@@ -166,6 +166,8 @@
           avgBill: bills.length ? sales / bills.length : 0,
           avgTurn: turn.length ? sum(turn, (x) => x) / turn.length : 0,
           extras: list.filter((o) => o.extra).length,
+          // kitchen time = order sent to kitchen Done (readyTime is saved from Dec 2026 onwards)
+          kitchen: (() => { const k = list.filter((o) => o.readyTime > o.clientTime && o.readyTime - o.clientTime < 3 * 3600000).map((o) => (o.readyTime - o.clientTime) / 60000); return k.length ? sum(k, (x) => x) / k.length : 0; })(),
         };
       }
 
@@ -202,6 +204,7 @@
           ${cfg.allowTakeaway ? kpi('Takeaway', money(takeS), pct(takeS, A.sales) + ' of sales') : ''}
           ${kpi('Avg time at table', A.avgTurn ? mins(A.avgTurn) : '-', 'first order to paid')}
           ${kpi('Extra orders', A.extras, 'added to open bills')}
+          ${kpi('Avg kitchen time', A.kitchen ? mins(A.kitchen) : '-', 'order sent to Done')}
         </div>`;
 
         // Open bills (unpaid) - useful during service and at close to see what's not settled.
