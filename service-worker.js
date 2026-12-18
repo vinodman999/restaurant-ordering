@@ -1,6 +1,6 @@
 // Bump the version number after changing any file so phones pick up the new copy.
-const CACHE_NAME = 'orders-v6';
-const APP_SHELL = ['./', './index.html', './kitchen.html', './style.css', './config.js', './menu.js', './shared.js', './manifest.json', './manifest-kitchen.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'orders-v7';
+const APP_SHELL = ['./', './index.html', './kitchen.html', './reports.html', './admin.html', './style.css', './config.js', './menu.js', './shared.js', './manifest.json', './manifest-kitchen.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.allSettled(APP_SHELL.map((u) => c.add(u)))));

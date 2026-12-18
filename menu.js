@@ -1,4 +1,5 @@
-// Menu for the ordering app. Edit names/prices here; the app reads this file.
+// STARTING menu for the ordering app. Once the admin presses Save in the menu editor (admin.html),
+// the menu lives in Firebase and is edited there; this file is then only used as the first copy.
 // takeawayOnly: true sections are hidden for table orders.
 // choiceLists: options the waiter picks from. An item's "choices" says which list to use and
 // how many to pick, e.g. { label: 'Curry', list: 'curry', pick: 2 } shows two curry drop-downs.

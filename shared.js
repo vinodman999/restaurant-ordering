@@ -1,20 +1,60 @@
-// Shared code for the waiter app (index.html) and kitchen screen (kitchen.html).
+// Shared code for the waiter app (index.html), kitchen screen (kitchen.html), reports and menu editor (admin.html).
 (function () {
   const cfg = window.APP_CONFIG;
   let db = null;
   let auth = null;
   try {
     if (cfg.firebase && cfg.firebase.apiKey && cfg.firebase.apiKey !== 'PASTE_HERE' && window.firebase) {
-      firebase.initializeApp(cfg.firebase);
-      db = firebase.firestore();
-      auth = firebase.auth();
+      // The menu editor uses its own sign-in (the admin login), so signing in there
+      // does not sign the staff login out of the waiter app on the same phone.
+      const fbApp = window.IS_ADMIN ? firebase.initializeApp(cfg.firebase, 'admin') : firebase.initializeApp(cfg.firebase);
+      db = fbApp.firestore();
+      auth = fbApp.auth();
       // Keeps working through short internet drops: orders queue on the phone and send when it's back.
-      db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+      if (!window.IS_ADMIN) db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
     }
   } catch (e) {
     console.error('Firebase init failed', e);
     db = null;
   }
+
+  // ----- Menu -----
+  // The live menu is kept in Firestore (restaurants/{id}/settings/menu) and edited on admin.html.
+  // menu.js is only the starting copy, used until the admin first saves the menu online.
+  const fileMenu = window.MENU;
+  const MENU_KEY = 'menu:' + cfg.restaurantId;
+  let menu = fileMenu;
+  try {
+    const saved = JSON.parse(localStorage.getItem(MENU_KEY) || 'null');
+    if (saved && saved.categories) menu = saved; // last menu seen online, so it opens straight away
+  } catch (e) {}
+  const menuListeners = [];
+  function menuDoc() {
+    return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('menu') : null;
+  }
+  function setMenu(m) {
+    menu = m;
+    window.App.menu = m;
+    menuListeners.forEach((f) => { try { f(m); } catch (e) { console.error(e); } });
+  }
+  // Calls f(menu) whenever the menu changes (an admin saved it).
+  function onMenu(f) {
+    menuListeners.push(f);
+  }
+  let menuWatch = null;
+  function watchMenu() {
+    if (menuWatch || !menuDoc() || window.IS_ADMIN) return;
+    menuWatch = menuDoc().onSnapshot(
+      (snap) => {
+        const m = snap.exists ? snap.data() : fileMenu;
+        if (snap.exists) localStorage.setItem(MENU_KEY, JSON.stringify(m));
+        else localStorage.removeItem(MENU_KEY);
+        if (JSON.stringify(m) !== JSON.stringify(menu)) setMenu(m);
+      },
+      (err) => { console.warn('Menu not loaded', err); menuWatch = null; },
+    );
+  }
+  if (auth) auth.onAuthStateChanged((u) => u && watchMenu());
 
   function ordersRef() {
     return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('orders') : null;
@@ -111,9 +151,9 @@
     const box = document.createElement('div');
     box.className = 'login hidden';
     box.innerHTML = `<form class="login-card">
-        <h2>${esc(cfg.restaurantName)}</h2><p class="small">Staff sign-in (only needed once on this device)</p>
+        <h2>${esc(cfg.restaurantName)}</h2><p class="small">${window.IS_ADMIN ? 'Admin sign-in for the menu editor' : 'Staff sign-in'} (only needed once on this device)</p>
         <input name="name" placeholder="Your name (shown on orders)" ${opts.askName ? 'required' : ''} value="${esc(staffName())}" />
-        <input name="email" type="email" autocomplete="username" placeholder="Staff email" required />
+        <input name="email" type="email" autocomplete="username" placeholder="${window.IS_ADMIN ? 'Admin' : 'Staff'} email" required />
         <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
         <p class="err small"></p>
         <button class="primary wide">Sign in</button></form>`;
@@ -159,5 +199,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu: window.MENU, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
+  window.App = { cfg, menu, fileMenu, menuDoc, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
 })();
