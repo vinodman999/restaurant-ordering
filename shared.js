@@ -69,6 +69,46 @@
       .catch(() => '');
   }
 
+  // ----- VAT -----
+  // Prices include VAT. An item's rate is item.vat (eaten in) and item.vatTakeaway (takeaway, if different),
+  // both codes from cfg.vatRates. Orders save each line's code and rate, so later menu changes don't alter old bills.
+  const VAT_RATES = cfg.vatRates && cfg.vatRates.length ? cfg.vatRates : [{ code: 'S', label: 'Standard 20%', rate: 20 }];
+  const vatByCode = {};
+  VAT_RATES.forEach((r) => (vatByCode[r.code] = r));
+  function menuItem(id) {
+    for (const c of menu.categories || []) for (const i of c.items || []) if (i.id === id) return i;
+    return null;
+  }
+  // The VAT code for a menu item: eaten in, or taken away.
+  function vatCodeFor(item, takeaway) {
+    const c = item ? (takeaway && item.vatTakeaway ? item.vatTakeaway : item.vat) : null;
+    return vatByCode[c] ? c : VAT_RATES[0].code;
+  }
+  // Rate and code for one order line (older orders without VAT saved use today's menu).
+  function lineVat(line, takeaway) {
+    if (line.vat && vatByCode[line.vat]) return { code: line.vat, rate: line.vatRate != null ? Number(line.vatRate) : vatByCode[line.vat].rate };
+    const code = vatCodeFor(menuItem(line.id), takeaway);
+    return { code, rate: vatByCode[code].rate };
+  }
+  const round2 = (n) => Math.round(n * 100) / 100;
+  // VAT summary for a list of orders (tickets): { rows: [{code,label,rate,gross,net,vat}], gross, net, vat }.
+  // VAT is worked out on the total at each rate: gross x rate / (100 + rate).
+  function vatSummary(orders) {
+    const by = {};
+    (orders || []).forEach((o) => (o.items || []).forEach((i) => {
+      const v = lineVat(i, o.table === 'takeaway');
+      const k = v.code + ':' + v.rate;
+      const r = by[k] || (by[k] = { code: v.code, label: (vatByCode[v.code] || {}).label || v.code, rate: v.rate, gross: 0 });
+      r.gross += (Number(i.qty) || 0) * (Number(i.price) || 0);
+    }));
+    const rows = Object.values(by).map((r) => {
+      const gross = round2(r.gross), vat = round2((gross * r.rate) / (100 + r.rate));
+      return Object.assign(r, { gross, vat, net: round2(gross - vat) });
+    }).sort((a, b) => b.rate - a.rate || a.code.localeCompare(b.code));
+    const tot = (f) => round2(rows.reduce((s, r) => s + r[f], 0));
+    return { rows, gross: tot('gross'), net: tot('net'), vat: tot('vat') };
+  }
+
   function ordersRef() {
     return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('orders') : null;
   }
@@ -109,7 +149,14 @@
     const ref = ordersRef();
     if (!ref) return Promise.reject(new Error('Firebase is not set up yet (see config.js).'));
     const total = order.items.reduce((s, i) => s + i.qty * i.price, 0);
+    // Each line keeps the VAT rate it was sold at (depends on the item and on eat-in or takeaway).
+    const items = order.items.map((i) => {
+      const v = lineVat(i, order.table === 'takeaway');
+      return Object.assign({}, i, { vat: v.code, vatRate: v.rate });
+    });
     const doc = Object.assign({}, order, {
+      items,
+      vatTotal: vatSummary([{ table: order.table, items }]).vat,
       total: Math.round(total * 100) / 100,
       status: 'new',
       paid: false,
@@ -232,5 +279,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, vatRates: VAT_RATES, vatByCode, vatCodeFor, lineVat, vatSummary };
 })();

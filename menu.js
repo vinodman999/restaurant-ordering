@@ -703,73 +703,85 @@ window.MENU = {
           "id": "frozen-1",
           "no": 1,
           "name": "Frozen Samosa (10)",
-          "price": 6.5
+          "price": 6.5,
+          "vat": "Z"
         },
         {
           "id": "frozen-2",
           "no": 2,
           "name": "Frozen Mini Samosa (14)",
-          "price": 6.5
+          "price": 6.5,
+          "vat": "Z"
         },
         {
           "id": "frozen-3",
           "no": 3,
           "name": "Paneer Samosa (10)",
-          "price": 7
+          "price": 7,
+          "vat": "Z"
         },
         {
           "id": "frozen-4",
           "no": 4,
           "name": "Pizza Samosa (10)",
-          "price": 6.5
+          "price": 6.5,
+          "vat": "Z"
         },
         {
           "id": "frozen-5",
           "no": 5,
           "name": "Frozen Kachori (10)",
-          "price": 6.5
+          "price": 6.5,
+          "vat": "Z"
         },
         {
           "id": "frozen-6",
           "no": 6,
           "name": "Frozen Mini Spring Rolls (15)",
-          "price": 4
+          "price": 4,
+          "vat": "Z"
         },
         {
           "id": "frozen-7",
           "no": 7,
           "name": "Shrikhand (Medium)",
-          "price": 4
+          "price": 4,
+          "vat": "Z"
         },
         {
           "id": "frozen-8",
           "no": 8,
           "name": "Shrikhand (Large)",
-          "price": 5
+          "price": 5,
+          "vat": "Z"
         },
         {
           "id": "frozen-9",
           "no": 9,
           "name": "Chutney (Medium)",
-          "price": 4
+          "price": 4,
+          "vat": "Z"
         },
         {
           "id": "frozen-10",
           "no": 10,
           "name": "Chutney (Large)",
-          "price": 5
+          "price": 5,
+          "vat": "Z"
         },
         {
           "id": "frozen-11",
           "no": 11,
           "name": "Pickle (Medium)",
-          "price": 4.5
+          "price": 4.5,
+          "vat": "Z"
         },
         {
           "id": "frozen-12",
           "no": 12,
           "name": "Pickle (Large)",
-          "price": 6
+          "price": 6,
+          "vat": "Z"
         }
       ]
     }

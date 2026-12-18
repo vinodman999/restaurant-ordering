@@ -29,6 +29,9 @@ Open the app link on each phone and add it to the home screen. Android (Chrome):
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
 
+## VAT
+Menu prices include VAT. In the menu editor each item has **VAT eaten in** and **VAT takeaway** (Standard 20%, Reduced 5%, Zero-rated 0% or Exempt); each section also has a quick "set VAT for all items here". Hot food and drinks are usually 20% either way; cold food and frozen or chilled food taken away are usually zero-rated. Each order saves the rate it was sold at. Open bills show the VAT included, and Reports has a VAT summary (by rate, dine-in and takeaway) plus VAT columns in the CSV. The rates themselves are in `config.js`.
+
 ## Changing the menu
 Tap **Menu editor** on the home screen and sign in with the **admin** email (this does not sign the phone out of the waiter app). The first time, it shows the starting menu from `menu.js`: press **Save** to put it online.
 - **Menu items**: tap an item to change its name, price, description, menu number or section, to tick **Hidden** (sold out or off the menu for now), to move it up or down, or to delete it. Each section has **+ Add item**, a name you can type over, arrows to reorder it, and ticks for **Takeaway only** and **Hide whole section**.
