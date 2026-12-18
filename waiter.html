@@ -77,6 +77,8 @@
     </div>
 
     <div id="toast" class="toast hidden"></div>
+    <!-- The customer's bill, filled in just before printing. Only this shows on paper. -->
+    <div id="printBill" class="print-bill"></div>
 
     <script>
       const { cfg, money, esc, tableLabel, timeOf } = App;
@@ -196,13 +198,64 @@
                     )
                     .join('')}
                   ${vatLines(tix)}
+                  <button class="print-btn wide">Print bill</button>
                   <button class="paid-btn wide ${allServed ? 'primary' : ''}">Mark bill paid (${money(total)})</button></div>`;
               })
               .join('')
           : '<p class="empty">No open bills.</p>';
       }
+      // ----- Printed bill (customer copy; payment is taken on the restaurant's own card machine) -----
+      function printBill(tix) {
+        // Same item at the same price (and same choices) is shown once with the quantities added up.
+        const lines = [];
+        tix.forEach((o) =>
+          o.items.forEach((i) => {
+            const k = [i.id, i.name, i.price, i.choices || ''].join('|');
+            const l = lines.find((x) => x.k === k);
+            if (l) l.qty += i.qty;
+            else lines.push({ k, name: i.name, choices: i.choices, price: i.price, qty: i.qty });
+          }),
+        );
+        const total = tix.reduce((s, o) => s + (o.total || 0), 0);
+        const waiters = [...new Set(tix.map((o) => o.waiter).filter(Boolean))].join(', ');
+        const now = new Date();
+        const billNo = String(tix[0].billId || tix[0].id).slice(-6).toUpperCase();
+        let vat = '';
+        if (cfg.vatRegistered !== false) {
+          const v = App.vatSummary(tix);
+          vat = `<div class="pb-rule"></div>
+            <div class="pb-row pb-head"><span>VAT rate</span><span>Net</span><span>VAT</span></div>
+            ${v.rows.map((r) => `<div class="pb-row"><span>${esc(r.label)}</span><span>${money(r.net)}</span><span>${money(r.vat)}</span></div>`).join('')}
+            <div class="pb-row"><span>Total VAT</span><span>${money(v.net)}</span><span>${money(v.vat)}</span></div>`;
+        }
+        $('printBill').innerHTML = `
+          <div class="pb-c"><strong class="pb-name">${esc(cfg.restaurantName || '')}</strong>
+            ${cfg.billAddress ? `<div>${esc(cfg.billAddress)}</div>` : ''}
+            ${cfg.billPhone ? `<div>Tel ${esc(cfg.billPhone)}</div>` : ''}
+            ${cfg.vatRegistered !== false && cfg.vatNumber ? `<div>VAT No. ${esc(cfg.vatNumber)}</div>` : ''}</div>
+          <div class="pb-rule"></div>
+          <div class="pb-line"><span>${esc(tableLabel(tix[0].table))}</span><span>Bill ${esc(billNo)}</span></div>
+          <div class="pb-line"><span>${now.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+          ${waiters ? `<div>Served by ${esc(waiters)}</div>` : ''}
+          <div class="pb-rule"></div>
+          ${lines.map((l) => `<div class="pb-line"><span>${l.qty} x ${esc(l.name)}${l.choices ? `<div class="pb-small">${esc(l.choices)}</div>` : ''}${l.qty > 1 ? `<div class="pb-small">@ ${money(l.price)}</div>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          <div class="pb-rule"></div>
+          <div class="pb-line pb-total"><span>TOTAL</span><span>${money(total)}</span></div>
+          ${cfg.vatRegistered !== false ? '<div class="pb-small">Prices include VAT</div>' : ''}
+          ${vat}
+          <div class="pb-rule"></div>
+          ${cfg.billFooter ? `<div class="pb-c">${esc(cfg.billFooter)}</div>` : ''}`;
+        // Fit the printout to the paper: 80mm rolls print about 72mm wide, 58mm rolls about 48mm.
+        const paper = { '58mm': '48mm', '80mm': '72mm', A4: '90mm' }[cfg.billPaperWidth || '80mm'] || '72mm';
+        document.documentElement.style.setProperty('--paper', paper);
+        window.print();
+      }
+
       $('myOrders').onclick = (e) => {
-        if (e.target.closest('.served-btn')) {
+        if (e.target.closest('.print-btn')) {
+          const billId = e.target.closest('[data-bill]').dataset.bill;
+          printBill(orders.filter((o) => !o.paid && (o.billId || o.id) === billId));
+        } else if (e.target.closest('.served-btn')) {
           App.setStatus(e.target.closest('[data-id]').dataset.id, 'served').catch((err) => alert('Could not update: ' + err.message));
         } else if (e.target.closest('.paid-btn')) {
           const billId = e.target.closest('[data-bill]').dataset.bill;

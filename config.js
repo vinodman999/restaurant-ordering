@@ -7,6 +7,14 @@ window.APP_CONFIG = {
   allowTakeaway: true, // shows a "Takeaway" button next to the tables
   currencySymbol: '£',
 
+  // ===== PRINTED BILL =====
+  // Shown at the top and bottom of the customer's printed bill (leave any line blank to skip it).
+  billAddress: '', // e.g. '12 High Street, Townsville AB1 2CD'
+  billPhone: '', // e.g. '01234 567890'
+  vatNumber: '', // VAT registration number, e.g. 'GB 123 4567 89' (UK VAT receipts must show it)
+  billFooter: 'Thank you for dining with us!',
+  billPaperWidth: '80mm', // receipt printer paper: '80mm' or '58mm'. Use 'A4' for an ordinary printer.
+
   // ===== VAT =====
   // Menu prices include VAT. Each menu item is given one of these rates in the menu editor (admin.html),
   // with a second rate for takeaway when it differs (e.g. cold food: 20% eaten in, 0% taken away).
