@@ -13,11 +13,11 @@ window.APP_CONFIG = {
   // 3. Project settings (gear icon) > General > Your apps > Web app (</>) > register it
   // 4. Paste the firebaseConfig values it shows you below.
   firebase: {
-    apiKey: 'PASTE_HERE',
-    authDomain: 'PASTE_HERE',
-    projectId: 'PASTE_HERE',
-    storageBucket: 'PASTE_HERE',
-    messagingSenderId: 'PASTE_HERE',
-    appId: 'PASTE_HERE',
+    apiKey: 'AIzaSyDJiML7_fFpJ0fW7_exeghZeIfUZ9LUIDU',
+    authDomain: 'asher-s-africana-orders.firebaseapp.com',
+    projectId: 'asher-s-africana-orders',
+    storageBucket: 'asher-s-africana-orders.firebasestorage.app',
+    messagingSenderId: '1032516161432',
+    appId: '1:1032516161432:web:5c11ff52de77867a2de5ed',
   },
 };
