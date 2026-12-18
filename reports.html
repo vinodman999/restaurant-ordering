@@ -144,6 +144,7 @@
       function group(list, keyFn) { const m = new Map(); list.forEach((x) => { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
       const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
       const ticketTotal = (o) => (o.total != null ? o.total : sum(o.items || [], (i) => i.qty * i.price));
+      const vatOn = cfg.vatRegistered !== false;
       const itemCount = (o) => sum(o.items || [], (i) => i.qty);
 
       function analyse(list) {
@@ -196,6 +197,7 @@
         if (!orders.length) { $('out').innerHTML = `<p class="empty">No orders for ${esc(rangeText)}.</p>`; return; }
 
         const A = analyse(orders);
+        const V = App.vatSummary(orders);
         const dine = orders.filter((o) => o.table !== 'takeaway'), take = orders.filter((o) => o.table === 'takeaway');
         const dineS = r2(sum(dine, ticketTotal)), takeS = r2(sum(take, ticketTotal));
         let h = `<p class="small">${esc(rangeText)} · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>`;
@@ -208,8 +210,20 @@
           ${cfg.allowTakeaway ? kpi('Takeaway', money(takeS), pct(takeS, A.sales) + ' of sales') : ''}
           ${kpi('Avg time at table', A.avgTurn ? mins(A.avgTurn) : '-', 'first order to paid')}
           ${kpi('Extra orders', A.extras, 'added to open bills')}
+          ${vatOn ? kpi('VAT included', money(V.vat), 'Sales before VAT ' + money(V.net)) : ''}
           ${kpi('Avg kitchen time', A.kitchen ? mins(A.kitchen) : '-', 'order sent to Done')}
         </div>`;
+
+        // VAT: what's owed at each rate, for the VAT return. Prices include VAT.
+        if (vatOn) {
+          const vatRow = (label, list) => { const v = App.vatSummary(list); return v.rows.map((r) => [esc(label ? label + ': ' : '') + esc(r.label), money(r.gross), money(r.net), money(r.vat)]); };
+          const vDine = vatRow(cfg.allowTakeaway && take.length ? 'Dine-in' : '', dine), vTake = vatRow('Takeaway', take);
+          h += sec('VAT summary', tableHtml(['VAT rate', 'Sales incl. VAT', 'Before VAT', 'VAT'],
+            V.rows.map((r) => [esc(r.label), money(r.gross), money(r.net), money(r.vat)]),
+            ['Total', money(V.gross), money(V.net), money(V.vat)])
+            + (take.length && dine.length ? `<p class="small" style="margin:10px 0 4px">Split by dine-in and takeaway</p>` + tableHtml(['VAT rate', 'Sales incl. VAT', 'Before VAT', 'VAT'], vDine.concat(vTake)) : '')
+            + `<p class="small">Includes bills not paid yet. VAT is worked out on the total at each rate (price x rate / (100 + rate)). Older orders sent before VAT rates were set use the rates in today's menu.</p>`);
+        }
 
         // Open bills (unpaid) - useful during service and at close to see what's not settled.
         if (A.openBills.length) {
@@ -330,11 +344,14 @@
       // ---------- export ----------
       $('csvBtn').onclick = () => {
         const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-        const rows = [['Date', 'Time', 'Table', 'Waiter', 'Bill', 'Extra order', 'Paid', 'Item', 'Section', 'Choices', 'Note', 'Qty', 'Price', 'Line total']];
+        const rows = [['Date', 'Time', 'Table', 'Waiter', 'Bill', 'Extra order', 'Paid', 'Item', 'Section', 'Choices', 'Note', 'Qty', 'Price', 'Line total'].concat(vatOn ? ['VAT rate', 'VAT'] : [])];
         orders.forEach((o) => {
           const d = orderDate(o);
           (o.items || []).forEach((i) => rows.push([ymd(d), d.toTimeString().slice(0, 5), tableLabel(o.table), normName(o.waiter), o.billId || o.id, o.extra ? 'Yes' : 'No', o.paid ? 'Yes' : 'No',
-            i.name, catOf[i.id] || 'Other', i.choices || '', i.note || '', i.qty, Number(i.price).toFixed(2), (i.qty * i.price).toFixed(2)]));
+            i.name, catOf[i.id] || 'Other', i.choices || '', i.note || '', i.qty, Number(i.price).toFixed(2), (i.qty * i.price).toFixed(2)].concat(vatOn ? (() => {
+            const v = App.lineVat(i, o.table === 'takeaway'), g = i.qty * i.price;
+            return [(App.vatByCode[v.code] ? App.vatByCode[v.code].label.replace(/ \d+%$/, '') + ' ' : '') + v.rate + '%', ((g * v.rate) / (100 + v.rate)).toFixed(2)];
+          })() : [])));
         });
         const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
         const a = document.createElement('a');

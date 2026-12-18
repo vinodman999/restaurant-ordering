@@ -168,6 +168,14 @@
         orders.filter((o) => !o.paid).forEach((o) => (by[o.billId || o.id] = by[o.billId || o.id] || []).push(o));
         return Object.values(by).sort((a, b) => a[0].clientTime - b[0].clientTime);
       }
+      // "Includes VAT" lines under a bill, one per rate used (e.g. 20% on food eaten in, 0% on cold takeaway).
+      function vatLines(tix) {
+        if (cfg.vatRegistered === false) return '';
+        const v = App.vatSummary(tix);
+        const rows = v.rows.filter((r) => r.rate > 0 || v.rows.length > 1);
+        return `<div class="vat-box small">${rows.map((r) => `<div class="bill-line"><span>${esc(r.label)} on ${money(r.gross)}</span><span>VAT ${money(r.vat)}</span></div>`).join('')}
+          <div class="bill-line"><span>Total includes VAT of</span><strong>${money(v.vat)}</strong></div></div>`;
+      }
       function renderMine() {
         const list = bills();
         const nReady = orders.filter((o) => !o.paid && st(o) === 'ready').length;
@@ -187,6 +195,7 @@
                     ${st(o) === 'ready' ? '<button class="primary wide served-btn">Mark served</button>' : ''}</div>`,
                     )
                     .join('')}
+                  ${vatLines(tix)}
                   <button class="paid-btn wide ${allServed ? 'primary' : ''}">Mark bill paid (${money(total)})</button></div>`;
               })
               .join('')

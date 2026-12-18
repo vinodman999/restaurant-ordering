@@ -7,6 +7,18 @@ window.APP_CONFIG = {
   allowTakeaway: true, // shows a "Takeaway" button next to the tables
   currencySymbol: '£',
 
+  // ===== VAT =====
+  // Menu prices include VAT. Each menu item is given one of these rates in the menu editor (admin.html),
+  // with a second rate for takeaway when it differs (e.g. cold food: 20% eaten in, 0% taken away).
+  // The first rate is the default for items that haven't been set. Set vatRegistered to false to hide VAT.
+  vatRegistered: true,
+  vatRates: [
+    { code: 'S', label: 'Standard 20%', rate: 20 },
+    { code: 'R', label: 'Reduced 5%', rate: 5 },
+    { code: 'Z', label: 'Zero-rated 0%', rate: 0 },
+    { code: 'E', label: 'Exempt', rate: 0 },
+  ],
+
   // ===== FIREBASE =====
   // 1. Create a free project at https://console.firebase.google.com
   // 2. Build > Firestore Database > Create database (pick a nearby region)

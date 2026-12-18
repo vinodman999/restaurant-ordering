@@ -64,6 +64,8 @@ select.choice { width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #
 .bill { background: #efe7da; border-radius: 12px; padding: 10px; margin-bottom: 14px; }
 .bill > .card-head { font-size: 18px; margin-bottom: 8px; }
 .bill-line { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; padding: 3px 0; }
+.vat-box { margin: 6px 0 2px; padding: 6px 4px 0; border-top: 1px dashed #d8cfc2; color: var(--muted); }
+.vat-box .bill-line { font-size: 13px; padding: 1px 0; }
 .card.st-served { border-left-color: #9aa; }
 .card.st-new .pill { background: #fde8d0; color: var(--warn); }
 .served-btn { margin-top: 8px; padding: 10px; }
