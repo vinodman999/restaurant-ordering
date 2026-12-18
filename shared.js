@@ -45,12 +45,14 @@
     const doc = Object.assign({}, order, {
       total: Math.round(total * 100) / 100,
       status: 'new',
+      paid: false,
       clientTime: Date.now(),
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
     // The write is queued on the phone straight away. synced=true once the server has it;
     // if the internet is slow or down we stop waiting after 5 seconds and Firebase sends it later.
     const docRef = ref.doc();
+    if (!doc.billId) doc.billId = docRef.id; // first order for a table starts a new bill
     const saved = docRef.set(doc).then(() => true);
     return Promise.race([saved, new Promise((r) => setTimeout(() => r(false), 5000))]).then((synced) => ({ id: docRef.id, synced }));
   }
@@ -70,6 +72,14 @@
     const ref = ordersRef();
     if (!ref) return Promise.reject(new Error('Firebase not set up'));
     return ref.doc(id).update({ status, statusTime: Date.now() });
+  }
+
+  // Marks every ticket on a bill as paid, which clears the table.
+  function markPaid(ids) {
+    if (!db) return Promise.reject(new Error('Firebase not set up'));
+    const batch = db.batch();
+    ids.forEach((id) => batch.update(ordersRef().doc(id), { paid: true, paidTime: Date.now() }));
+    return batch.commit();
   }
 
   // Staff sign-in. Shows a sign-in box until the device is signed in (it stays signed in after that),
@@ -108,5 +118,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu: window.MENU, ready: !!db, sendOrder, watchOrders, setStatus, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
+  window.App = { cfg, menu: window.MENU, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, whenSignedIn, signOut, money, esc, tableLabel, timeOf };
 })();

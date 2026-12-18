@@ -11,10 +11,11 @@ service cloud.firestore {
       allow create: if isStaff()
                     && request.resource.data.items is list
                     && request.resource.data.items.size() > 0
-                    && request.resource.data.status == 'new';
+                    && request.resource.data.status == 'new'
+                    && request.resource.data.paid == false;
       allow update: if isStaff()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime'])
-                    && request.resource.data.status in ['new', 'ready', 'done'];
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime', 'paid', 'paidTime'])
+                    && request.resource.data.status in ['new', 'ready', 'served', 'done'];
       allow delete: if false;
     }
     // Everything else is closed.

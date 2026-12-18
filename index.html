@@ -30,7 +30,7 @@
     <main id="tablesView" class="view">
       <div class="tabs">
         <button class="tab active" data-tab="tables">Tables</button>
-        <button class="tab" data-tab="mine">My orders</button>
+        <button class="tab" data-tab="mine">Open bills</button>
       </div>
       <div id="tableGrid" class="grid"></div>
       <div id="myOrders" class="hidden"></div>
@@ -117,8 +117,12 @@
       window.addEventListener('online', () => banner(App.ready ? '' : 'Not connected: add your Firebase settings to config.js.'));
 
       // ----- Tables -----
+      // A table's bill stays open until the waiter marks it paid. Everything sent before then joins it.
+      function openTickets(t) {
+        return orders.filter((o) => String(o.table) === String(t) && !o.paid);
+      }
       function openCount(t) {
-        return orders.filter((o) => String(o.table) === String(t) && o.status !== 'done').length;
+        return openTickets(t).length;
       }
       function renderTables() {
         const list = [];
@@ -128,7 +132,7 @@
           .map((t) => {
             const n = openCount(t);
             return `<button class="table ${t === 'takeaway' ? 'ta' : ''} ${n ? 'busy' : ''}" data-t="${t}">
-              <span>${t === 'takeaway' ? 'Takeaway' : t}</span>${n ? `<small>${n} open</small>` : ''}</button>`;
+              <span>${t === 'takeaway' ? 'Takeaway' : t}</span>${n ? `<small>${orders.some((o) => String(o.table) === String(t) && !o.paid && st(o) === 'ready') ? 'Ready to serve' : 'Open bill'}</small>` : ''}</button>`;
           })
           .join('');
       }
@@ -149,19 +153,48 @@
         };
       });
 
-      const STATUS = { new: 'Sent', ready: 'Ready to serve', done: 'Done' };
-      function renderMine() {
-        const mine = orders.filter((o) => o.waiter === waiter).slice().reverse();
-        $('myOrders').innerHTML = mine.length
-          ? mine
-              .map(
-                (o) => `<div class="card st-${o.status}">
-            <div class="card-head"><strong>${esc(tableLabel(o.table))}</strong><span>${timeOf(o)}</span><span class="pill">${STATUS[o.status] || o.status}</span></div>
-            <div class="small">${o.items.map((i) => `${i.qty} x ${esc(i.name)}`).join(', ')}</div></div>`,
-              )
-              .join('')
-          : '<p class="empty">No orders yet today.</p>';
+      const STATUS = { new: 'In kitchen', ready: 'Ready to serve', served: 'Served' };
+      const st = (o) => (o.status === 'done' ? 'ready' : o.status);
+      function bills() {
+        const by = {};
+        orders.filter((o) => !o.paid).forEach((o) => (by[o.billId || o.id] = by[o.billId || o.id] || []).push(o));
+        return Object.values(by).sort((a, b) => a[0].clientTime - b[0].clientTime);
       }
+      function renderMine() {
+        const list = bills();
+        const nReady = orders.filter((o) => !o.paid && st(o) === 'ready').length;
+        document.querySelector('[data-tab=mine]').textContent = 'Open bills' + (nReady ? ` (${nReady} ready)` : '');
+        $('myOrders').innerHTML = list.length
+          ? list
+              .map((tix) => {
+                const total = tix.reduce((s, o) => s + (o.total || 0), 0);
+                const allServed = tix.every((o) => st(o) === 'served');
+                return `<div class="bill" data-bill="${esc(tix[0].billId || tix[0].id)}">
+                  <div class="card-head"><strong>${esc(tableLabel(tix[0].table))}</strong><span>${timeOf(tix[0])}</span><strong>${money(total)}</strong></div>
+                  ${tix
+                    .map(
+                      (o) => `<div class="card st-${st(o)}" data-id="${o.id}">
+                    <div class="card-head"><span class="small">${timeOf(o)} · ${esc(o.waiter || '')}</span><span></span><span class="pill">${STATUS[st(o)] || st(o)}</span></div>
+                    ${o.items.map((i) => `<div class="bill-line"><span>${i.qty} x ${esc(i.name)}${i.choices ? `<div class="small">${esc(i.choices)}</div>` : ''}</span><span>${money(i.qty * i.price)}</span></div>`).join('')}
+                    ${st(o) === 'ready' ? '<button class="primary wide served-btn">Mark served</button>' : ''}</div>`,
+                    )
+                    .join('')}
+                  <button class="paid-btn wide ${allServed ? 'primary' : ''}">Mark bill paid (${money(total)})</button></div>`;
+              })
+              .join('')
+          : '<p class="empty">No open bills.</p>';
+      }
+      $('myOrders').onclick = (e) => {
+        if (e.target.closest('.served-btn')) {
+          App.setStatus(e.target.closest('[data-id]').dataset.id, 'served').catch((err) => alert('Could not update: ' + err.message));
+        } else if (e.target.closest('.paid-btn')) {
+          const billId = e.target.closest('[data-bill]').dataset.bill;
+          const tix = orders.filter((o) => !o.paid && (o.billId || o.id) === billId);
+          if (tix.some((o) => st(o) !== 'served') && !confirm('Some items are not marked served yet. Mark the bill paid anyway?')) return;
+          if (!tix.some((o) => st(o) !== 'served') && !confirm('Mark ' + tableLabel(tix[0].table) + ' as paid?')) return;
+          App.markPaid(tix.map((o) => o.id)).then(() => toast(tableLabel(tix[0].table) + ' paid and cleared')).catch((err) => alert('Could not update: ' + err.message));
+        }
+      };
 
       // ----- Menu -----
       function sections() {
@@ -190,10 +223,10 @@
                 .join(''),
           )
           .join('');
-        const prev = orders.filter((o) => String(o.table) === String(table) && o.status !== 'done');
+        const prev = openTickets(table);
         $('already').innerHTML = prev.length
           ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${i.qty} x ${esc(i.name)}`)).join(', ') +
-            '<br><span class="small">Anything you send now goes to the kitchen as an extra order.</span>'
+            '<br><span class="small">Anything you send now goes to the kitchen as an extra order and is added to the same bill.</span>'
           : '';
         $('already').classList.toggle('hidden', !prev.length);
         window.scrollTo(0, 0);
@@ -325,7 +358,8 @@
             waiter,
             items: cart.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price, note: l.note.trim(), choices: l.choices || '' })),
             note: $('orderNote').value.trim(),
-            extra: openCount(table) > 0, // table already has an order in the kitchen
+            extra: openCount(table) > 0, // table already has an open bill
+            billId: openCount(table) ? openTickets(table)[0].billId || openTickets(table)[0].id : null,
           });
           toast(res.synced ? 'Sent to kitchen' : 'Saved. It will reach the kitchen when the internet is back.');
           cart = [];
@@ -344,7 +378,7 @@
       App.whenSignedIn(() => App.watchOrders(
         (list) => {
           orders = list;
-          const readyMine = list.filter((o) => o.waiter === waiter && o.status === 'ready').map((o) => o.id);
+          const readyMine = list.filter((o) => o.waiter === waiter && !o.paid && st(o) === 'ready').map((o) => o.id);
           if (prevReady) {
             const fresh = list.filter((o) => readyMine.includes(o.id) && !prevReady.includes(o.id));
             fresh.forEach((o) => toast(tableLabel(o.table) + ' is ready to serve'));
