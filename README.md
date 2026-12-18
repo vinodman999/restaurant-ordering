@@ -29,6 +29,9 @@ Open the app link on each phone and add it to the home screen. Android (Chrome):
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
 
+## Printing the customer's bill
+In **Open bills**, tap **Print bill** to print an itemised bill (items, total, VAT breakdown) for the customer. Payment is taken on the restaurant's own card machine, so the app doesn't handle payments; tap **Mark bill paid** once the customer has paid. It uses the phone's or tablet's normal print option, so any printer the device can print to works (e.g. a Bluetooth or Wi-Fi receipt printer, or an ordinary printer). Set the address, phone, VAT number, footer and paper width (`80mm`, `58mm` or `A4`) under PRINTED BILL in `config.js`.
+
 ## VAT
 Menu prices include VAT. In the menu editor each item has **VAT eaten in** and **VAT takeaway** (Standard 20%, Reduced 5%, Zero-rated 0% or Exempt); each section also has a quick "set VAT for all items here". Hot food and drinks are usually 20% either way; cold food and frozen or chilled food taken away are usually zero-rated. Each order saves the rate it was sold at. Open bills show the VAT included, and Reports has a VAT summary (by rate, dine-in and takeaway) plus VAT columns in the CSV. The rates themselves are in `config.js`.
 
