@@ -1,11 +1,11 @@
-// Shared code for the waiter app (index.html), kitchen screen (kitchen.html), reports and menu editor (admin.html).
+// Shared code for the home screen links, waiter app (waiter.html), kitchen screen (kitchen.html), reports and menu editor (admin.html).
 (function () {
   const cfg = window.APP_CONFIG;
   let db = null;
   let auth = null;
   try {
     if (cfg.firebase && cfg.firebase.apiKey && cfg.firebase.apiKey !== 'PASTE_HERE' && window.firebase) {
-      // The menu editor uses its own sign-in (the admin login), so signing in there
+      // The admin pages (menu editor and reports) use their own sign-in (the admin login), so signing in there
       // does not sign the staff login out of the waiter app on the same phone.
       const fbApp = window.IS_ADMIN ? firebase.initializeApp(cfg.firebase, 'admin') : firebase.initializeApp(cfg.firebase);
       db = fbApp.firestore();
@@ -43,7 +43,7 @@
   }
   let menuWatch = null;
   function watchMenu() {
-    if (menuWatch || !menuDoc() || window.IS_ADMIN) return;
+    if (menuWatch || !menuDoc() || (window.IS_ADMIN && !window.WATCH_MENU)) return;
     menuWatch = menuDoc().onSnapshot(
       (snap) => {
         const m = snap.exists ? snap.data() : fileMenu;
@@ -151,7 +151,7 @@
     const box = document.createElement('div');
     box.className = 'login hidden';
     box.innerHTML = `<form class="login-card">
-        <h2>${esc(cfg.restaurantName)}</h2><p class="small">${window.IS_ADMIN ? 'Admin sign-in for the menu editor' : 'Staff sign-in'} (only needed once on this device)</p>
+        <h2>${esc(cfg.restaurantName)}</h2><p class="small">${window.IS_ADMIN ? 'Admin sign-in' : 'Staff sign-in'} (only needed once on this device)</p>
         <input name="name" placeholder="Your name (shown on orders)" ${opts.askName ? 'required' : ''} value="${esc(staffName())}" />
         <input name="email" type="email" autocomplete="username" placeholder="${window.IS_ADMIN ? 'Admin' : 'Staff'} email" required />
         <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
@@ -183,11 +183,23 @@
       nameBox.classList.add('hidden');
       go();
     };
-    auth.onAuthStateChanged((user) => {
+    const show = (user) => {
       signedIn = !!user;
       box.classList.toggle('hidden', signedIn);
       nameBox.classList.toggle('hidden', !(signedIn && opts.askName && !staffName()));
       go();
+    };
+    auth.onAuthStateChanged((user) => {
+      if (!user || !window.IS_ADMIN) return show(user);
+      // Admin pages: make sure this is the admin login, not the staff one. Only the admin email
+      // may read settings/adminCheck (see firestore.rules); anyone else is signed out again.
+      db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('adminCheck').get({ source: 'server' })
+        .then(() => show(user))
+        .catch((err) => {
+          if (err && err.code === 'unavailable') return show(user); // no internet right now: let them in, Firebase still guards the data
+          auth.signOut();
+          form.querySelector('.err').textContent = 'That is not the admin login.';
+        });
     });
   }
 

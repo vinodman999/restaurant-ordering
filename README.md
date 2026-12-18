@@ -2,9 +2,10 @@
 
 Waiters take orders on their phones and the kitchen sees them straight away. It's a web app hosted free on GitHub Pages, installed from the browser (no app store), with Firebase passing orders between phones.
 
-- `index.html`: waiter app (pick a table, add items and notes, send)
+- `index.html`: home screen with a button for each screen (Take orders, Kitchen, and for the admin Reports and Menu editor)
+- `waiter.html`: waiter app (pick a table, add items and notes, send)
 - `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
-- `reports.html`: sales reports for the manager (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
+- `reports.html`: sales reports for the admin (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
 - `config.js`: restaurant name, number of tables and Firebase settings
 - `admin.html`: menu editor for the admin (add, change, hide or delete items, prices, sections and the thali choice lists)
 - `menu.js`: the starting menu, copied into Firebase the first time the admin saves in the menu editor
@@ -16,18 +17,19 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
 2. **Staff sign-in**: in Firebase, Build > Authentication > Get started > Email/Password > Enable. Then Users > Add user, e.g. `staff@yourrestaurant.com` with a strong password. All staff phones and the kitchen use this one login (each phone signs in once and stays signed in).
    **Admin sign-in**: add a second user, e.g. `admin@yourrestaurant.com`, with a different password that only the owner knows. Only this login can change the menu.
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` and `ADMIN_EMAIL_HERE` with the two emails from step 2, and click Publish. Now only those logins can see or send orders, and only the admin can change the menu.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` and `ADMIN_EMAIL_HERE` with the two emails from step 2, and click Publish. Now only those logins can see or send orders, and only the admin can open Reports and change the menu. Paste the rules again whenever `firestore.rules` changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
-- **Waiters**: open the app link. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen.
-- **Kitchen**: open `<app link>/kitchen.html` and add it to the home screen the same way. Tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
+Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen. It opens on the home screen: tap **Take orders** (waiters) or **Kitchen**. Every screen has a ⌂ button to come back.
+- **Kitchen**: tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
+- **Admin**: the Reports and Menu editor buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
 
 ## Reports
-Open `<app link>/reports.html` (add it to the home screen like the others). It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet. It uses the same staff sign-in, so anyone with that login can open it.
+Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
 
 ## Changing the menu
-Open `<app link>/admin.html` and sign in with the **admin** email (this does not sign the phone out of the waiter app). The first time, it shows the starting menu from `menu.js`: press **Save** to put it online.
+Tap **Menu editor** on the home screen and sign in with the **admin** email (this does not sign the phone out of the waiter app). The first time, it shows the starting menu from `menu.js`: press **Save** to put it online.
 - **Menu items**: tap an item to change its name, price, description, menu number or section, to tick **Hidden** (sold out or off the menu for now), to move it up or down, or to delete it. Each section has **+ Add item**, a name you can type over, arrows to reorder it, and ticks for **Takeaway only** and **Hide whole section**.
 - **Choice lists**: the options waiters pick from for thalis (roti, curry, rice/khichdi, dal/kadhi). Add, rename or remove options, or add a new list. On an item, **+ Add a choice** links it to a list and says how many to pick.
 - Press **Save** (top right, yellow when there are unsaved changes). Every phone switches to the new menu straight away. Orders already sent keep their old prices.
