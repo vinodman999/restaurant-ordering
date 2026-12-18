@@ -82,7 +82,7 @@
         <label class="field">Section<select id="fSec" class="in-text"></select></label>
         <div class="checks"><label><input id="fHidden" type="checkbox" /> Hidden (sold out or off the menu for now)</label></div>
         <label class="field">Choices the waiter must pick (for thalis and combos)</label>
-        <div class="small">Pick a list and how many to choose, e.g. Curry from "curry", 2.</div>
+        <div class="small">Use this when one menu item has options, e.g. Soft Drink: Coke, Tango, 7up. Pick a list (or make a new one) and how many to choose. To show the options as separate items with their own prices instead, add each as its own item.</div>
         <div id="fChoices"></div>
         <button id="addChoiceRow" class="mini" style="margin-top: 8px">+ Add a choice</button>
         <div class="sheet-btns">
@@ -206,7 +206,8 @@
 
       // ---------- Item sheet ----------
       function listOptions(selected) {
-        return Object.keys(m.choiceLists || {}).map((k) => `<option ${k === selected ? 'selected' : ''}>${esc(k)}</option>`).join('');
+        return Object.keys(m.choiceLists || {}).map((k) => `<option ${k === selected ? 'selected' : ''}>${esc(k)}</option>`).join('') +
+          '<option value="__new">+ New list...</option>';
       }
       function choiceRow(ch) {
         return `<div class="crow">
@@ -230,9 +231,31 @@
         $('sheet').classList.remove('hidden');
         if (isNew) setTimeout(() => $('fName').focus(), 50);
       }
+      // A new list can be made right here, e.g. "Flavour" for Ice Cream: Vanilla, Strawberry, Chocolate.
+      function newListFromItem() {
+        const name = prompt('Name of the new list, e.g. flavour or drink');
+        if (!name || !name.trim()) return null;
+        const k = slug(name).replace(/-/g, '');
+        m.choiceLists = m.choiceLists || {};
+        if (!m.choiceLists[k]) {
+          const opts = prompt('Options, separated by commas, e.g. Vanilla, Strawberry, Chocolate', '');
+          m.choiceLists[k] = String(opts || '').split(',').map((o) => o.trim()).filter(Boolean);
+          setDirty(true);
+        }
+        return k;
+      }
       $('addChoiceRow').onclick = () => {
-        if (!Object.keys(m.choiceLists || {}).length) return toast('Add a choice list first (Choice lists tab)');
-        $('fChoices').insertAdjacentHTML('beforeend', choiceRow({ label: '', list: Object.keys(m.choiceLists)[0], pick: 1 }));
+        let list = Object.keys(m.choiceLists || {})[0];
+        if (!list && !(list = newListFromItem())) return;
+        $('fChoices').insertAdjacentHTML('beforeend', choiceRow({ label: '', list, pick: 1 }));
+      };
+      $('fChoices').onchange = (e) => {
+        if (!e.target.classList.contains('c-list') || e.target.value !== '__new') return;
+        const k = newListFromItem();
+        const label = e.target.closest('.crow').querySelector('.c-label');
+        if (k && !label.value.trim()) label.value = k.charAt(0).toUpperCase() + k.slice(1);
+        $('fChoices').querySelectorAll('.c-list').forEach((sel) => { const v = sel === e.target ? k : sel.value; sel.innerHTML = listOptions(v); });
+        if (!k) e.target.selectedIndex = 0;
       };
       $('fChoices').onclick = (e) => { if (e.target.closest('.x')) e.target.closest('.crow').remove(); };
       function closeSheet() {
@@ -254,7 +277,7 @@
           list: r.querySelector('.c-list').value,
           pick: Math.max(1, Math.min(9, parseInt(r.querySelector('.c-pick').value, 10) || 1)),
         }));
-        if (choices.some((c) => !c.label || !c.list)) return toast('Each choice needs a label and a list');
+        if (choices.some((c) => !c.label || !c.list || c.list === '__new')) return toast('Each choice needs a label and a list');
         const it = m.categories[ci].items[ii];
         it.name = name;
         it.price = Math.round(price * 100) / 100;
