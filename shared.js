@@ -489,21 +489,51 @@
       if (!USERNAME_RE.test(user)) return err('Username: 2 to 20 letters or numbers (no spaces).', reg);
       reg.querySelector('.primary').disabled = true;
       registering = true;
+      let created = false, adminNow = false;
       try {
-        try { await auth.createUserWithEmailAndPassword(email, reg.pw.value); } catch (x) {
-          throw new Error(x.code === 'auth/email-already-in-use' ? 'That email already has a login. Go back and sign in with it.' : x.message);
+        // 1. The login. If it already exists (e.g. an earlier try stopped half way), sign in to it with the same password.
+        try {
+          await auth.createUserWithEmailAndPassword(email, reg.pw.value);
+          created = true;
+        } catch (x) {
+          if (x.code === 'auth/operation-not-allowed') throw new Error('Email/Password sign-in is turned off. In Firebase: Authentication > Sign-in method > Email/Password > Enable.');
+          if (x.code === 'auth/weak-password') throw new Error('Password must be at least 6 characters.');
+          if (x.code === 'auth/invalid-email') throw new Error('That email address is not valid.');
+          if (x.code !== 'auth/email-already-in-use') throw new Error('Could not create the login: ' + (x.code || x.message));
+          try { await auth.signInWithEmailAndPassword(email, reg.pw.value); } catch (y) {
+            throw new Error('That email already has a login with a different password. Use "Forgot password?" on the sign-in screen, or delete that user in Firebase > Authentication > Users.');
+          }
         }
+        // 2. Become the admin (only allowed while there is no admin yet). If an earlier try already did this, carry on.
         try {
           await adminsDoc().set({ emails: { [email]: { username: user, addedAt: Date.now(), addedBy: email } } });
         } catch (x) {
-          await auth.currentUser.delete().catch(() => auth.signOut());
-          throw new Error('There is already an admin. Ask them to add you on Staff & phones.');
+          const already = await settingsRef().doc('adminCheck').get({ source: 'server' }).then(() => true, () => false);
+          if (!already) {
+            if (created) await auth.currentUser.delete().catch(() => {});
+            throw new Error(x.code === 'permission-denied'
+              ? 'Could not make you the admin. Either there is already an admin (in Firestore, restaurants > ' + cfg.restaurantId + ' > settings > admins), or the latest rules are not published yet (Firestore > Rules: paste firestore.rules and Publish).'
+              : 'Could not make you the admin: ' + (x.code || x.message));
+          }
         }
-        await adminNamesRef().doc(user).set({ email });
+        adminNow = true;
+        // 3. The username, so you can sign in with it.
+        const nameRef = adminNamesRef().doc(user);
+        const old = await nameRef.get({ source: 'server' }).catch(() => null);
+        if (old && old.exists && old.data().email !== email) throw new Error('You are the admin now, but the username ' + user + ' is taken. Sign in with your email, then add a username on Staff & phones, or delete adminNames > ' + user + ' in Firestore.');
+        if (!(old && old.exists)) {
+          try { await nameRef.set({ email }); } catch (x) {
+            throw new Error('You are the admin now, but the username could not be saved (are the latest Firestore rules published?). You can sign in with your email.');
+          }
+        }
         localStorage.setItem('adminLogin', user);
         registering = false;
         check(auth.currentUser);
-      } catch (x) { registering = false; err(x.message, reg); }
+      } catch (x) {
+        registering = false;
+        if (adminNow) { alert(x.message); check(auth.currentUser); } // admin already: let them in, the username can be sorted later
+        else { err(x.message, reg); if (auth.currentUser) auth.signOut(); }
+      }
       reg.querySelector('.primary').disabled = false;
     };
     const show = (user) => {
