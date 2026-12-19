@@ -29,12 +29,6 @@
         <div class="who" id="staffWho">Staff: checking...</div>
         <button id="staffIn" class="go hidden">Sign in</button>
         <button id="staffOut" class="hidden">Sign out</button>
-        <form id="staffForm" class="hidden">
-          <input name="email" type="email" autocomplete="username" placeholder="Email" required />
-          <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
-          <button class="go">Sign in</button>
-          <p class="err small" style="width: 100%; margin: 0"></p>
-        </form>
       </div>
       <div class="acct hidden" id="adminAcct">
         <div class="who" id="adminWho"></div>
@@ -52,7 +46,7 @@
         <div class="tiles">
           <a class="tile admin" href="reports.html"><span class="ic">&#128200;</span><b>Reports</b><span class="small">Sales and kitchen times</span></a>
           <a class="tile admin" href="admin.html"><span class="ic">&#9998;&#65039;</span><b>Menu editor</b><span class="small">Items, prices, choices</span></a>
-          <a class="tile admin" href="staff.html"><span class="ic">&#128101;</span><b>Staff logins</b><span class="small">Add waiters and their nicknames</span></a>
+          <a class="tile admin" href="staff.html"><span class="ic">&#128101;</span><b>Staff &amp; phones</b><span class="small">Staff names, phones, admin password</span></a>
         </div>
       </section>
       <button id="adminBtn" class="linkbtn">Admin</button>
@@ -68,41 +62,26 @@
       };
       $('adminBtn').onclick = showAdmin;
 
-      // ----- Staff login on this phone (the same one the waiter app and kitchen use) -----
+      // ----- Staff on this phone: the phone is set up once by the admin, then staff just tap their name -----
+      function showStaff(status) {
+        const name = App.staffName();
+        $('staffIn').classList.toggle('hidden', status === 'ok' && !!name);
+        $('staffOut').classList.toggle('hidden', !(status === 'ok' && name));
+        $('staffIn').textContent = status === 'setup' ? 'Set up this phone' : 'Sign in';
+        $('staffWho').innerHTML = status === 'setup' ? 'Staff: <b>this phone is not set up yet</b>'
+          : name ? 'Staff: signed in as <b>' + esc(name) + '</b>' : 'Staff: <b>not signed in</b>';
+      }
       if (!App.auth) $('staffWho').textContent = 'Not connected: add your Firebase settings to config.js.';
-      else App.auth.onAuthStateChanged((u) => {
-        $('staffIn').classList.toggle('hidden', !!u);
-        $('staffOut').classList.toggle('hidden', !u);
-        $('staffForm').classList.add('hidden');
-        if (!u) { $('staffWho').innerHTML = 'Staff: <b>not signed in</b>'; return; }
-        $('staffWho').innerHTML = 'Staff: signed in as <b>' + esc(u.email) + '</b>';
-        // Show the nickname the admin gave this login, if any.
-        App.staffDoc().get().then((snap) => {
-          const nick = ((snap.exists && snap.data().users) || {})[String(u.email).toLowerCase()];
-          if (nick) $('staffWho').innerHTML = 'Staff: signed in as <b>' + esc(nick) + '</b> <span class="small">' + esc(u.email) + '</span>';
-        }).catch(() => {});
-      });
-      $('staffIn').onclick = () => {
-        $('staffIn').classList.add('hidden');
-        $('staffForm').classList.remove('hidden');
-        $('staffForm').email.focus();
-      };
-      $('staffForm').onsubmit = (e) => {
-        e.preventDefault();
-        const f = e.target;
-        f.querySelector('.err').textContent = '';
-        App.auth.signInWithEmailAndPassword(f.email.value.trim(), f.pw.value)
-          .then(() => f.reset())
-          .catch(() => { f.querySelector('.err').textContent = 'Wrong email or password.'; });
-      };
+      else App.checkDevice().then(showStaff, (e) => { $('staffWho').textContent = e.message; $('staffIn').classList.remove('hidden'); });
+      $('staffIn').onclick = () => App.staffGate({ askName: true }).then(() => showStaff('ok'));
       $('staffOut').onclick = () => {
-        if (confirm('Sign this phone out? The next person signs in with their own login.')) App.signOut();
+        if (confirm('Sign out ' + App.staffName() + '? The next person taps their own name.')) App.signOut();
       };
 
       // ----- Admin login (separate, used by Reports, Menu editor and Staff logins) -----
       try {
         if (App.auth) {
-          const adminAuth = firebase.initializeApp(cfg.firebase, 'admin').auth();
+          const adminAuth = App.adminApp().auth();
           adminAuth.onAuthStateChanged((u) => {
             $('adminAcct').classList.toggle('hidden', !u);
             if (!u) return;

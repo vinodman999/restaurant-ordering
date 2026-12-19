@@ -6,7 +6,7 @@ Waiters take orders on their phones and the kitchen sees them straight away. It'
 - `waiter.html`: waiter app (pick a table, add items and notes, send)
 - `kitchen.html`: kitchen screen (new orders beep; tap **Done** when served)
 - `reports.html`: sales reports for the admin (live today, end of day by waiter and table, best sellers, sales by hour, CSV download)
-- `staff.html`: staff logins for the admin (add a waiter with email, password and nickname; the nickname goes on their orders)
+- `staff.html`: Staff & phones for the admin (staff usernames, which phones are set up, change or reset the admin password)
 - `config.js`: restaurant name, number of tables and Firebase settings
 - `admin.html`: menu editor for the admin (add, change, hide or delete items, prices, sections and the thali choice lists)
 - `menu.js`: the starting menu, copied into Firebase the first time the admin saves in the menu editor
@@ -16,15 +16,16 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
-2. **Staff sign-in**: in Firebase, Build > Authentication > Get started > Email/Password > Enable. Then Users > Add user, e.g. `staff@yourrestaurant.com` with a strong password. The kitchen (and anyone without their own login) uses this one login and is asked for a name once per phone. Waiters get their own login: once the rules below are published, the admin adds them on the home screen under **Staff logins** with email, password and nickname, and the nickname goes on their orders automatically. Each phone signs in once and stays signed in.
-   **Admin sign-in**: add a second user, e.g. `admin@yourrestaurant.com`, with a different password that only the owner knows. Only this login can change the menu.
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `STAFF_EMAIL_HERE` and `ADMIN_EMAIL_HERE` with the two emails from step 2, and click Publish. Now only those logins can see or send orders, and only the admin can open Reports and change the menu. Paste the rules again whenever `firestore.rules` changes.
+2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Under Users > Add user, add your admin login (a real email you can open, so "Forgot password?" works) with a password. Staff have no passwords: an admin sets up each phone once (see Installing on phones), then staff just tap their name.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` as it is (there is nothing to fill in) and click Publish. Then straight away open **Staff & phones** from the home screen (tap **Admin**) and sign in with the admin login: the first person to sign in there becomes the admin. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
 Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen. It opens on the home screen: tap **Take orders** (waiters) or **Kitchen**. Every screen has a ⌂ button to come back.
+- **Set up each phone once**: the first time the app opens on a phone or the kitchen tablet it shows **Set up this phone**. Either the admin types the admin email and password there, or someone taps **Ask the admin to approve** and the admin taps **Approve** on **Staff & phones**. On iPhone, add it to the Home Screen first and set it up from there.
+- **Staff names**: the admin adds each waiter's username (email optional) on **Staff & phones**. On a set-up phone, waiters tap their name; it goes on their orders. **Sign out** on the home screen (or tap your name in the waiter app) lets the next person tap theirs. The kitchen screen asks for no name.
 - **Kitchen**: tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
-- **Admin**: the Reports, Menu editor and Staff logins buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
+- **Admin**: the Reports, Menu editor and Staff & phones buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
 
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
@@ -47,4 +48,7 @@ Edit the files on GitHub, then bump the version in `service-worker.js` (e.g. `or
 ## Is it safe for the repo to be public?
 Yes. The code has no passwords in it. The Firebase settings in `config.js` only say which Firebase project to talk to; they are meant to be public. What protects the orders is the staff sign-in plus the security rules.
 
-If a phone is lost or a staff member leaves, change the staff password in Firebase > Authentication > Users. That signs every device out, and staff sign in again with the new password. To sign a phone out yourself, tap the name button at the top of the waiter app and type `SIGN OUT`.
+If a phone is lost or no longer used, remove it under **Phones and tablets** on **Staff & phones**; it stops working straight away. Remove a staff member from the Staff list when they leave.
+
+## Admins and passwords
+Add or remove admins on **Staff & phones** (there is always at least one). Change your password there too (needs the current one). Forgotten it? Tap **Forgot password?** on any admin sign-in and a reset link goes to the admin email. If that inbox is not available, the Firebase console (Authentication > Users > ⋮ > Reset password) can do it too.

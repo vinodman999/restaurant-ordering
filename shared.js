@@ -54,20 +54,8 @@
       (err) => { console.warn('Menu not loaded', err); menuWatch = null; },
     );
   }
-  if (auth) auth.onAuthStateChanged((u) => u && watchMenu());
-
-  // Staff logins made by the admin on staff.html: restaurants/{id}/settings/staff = { users: { email: nickname } }.
-  function staffDoc() {
-    return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('staff') : null;
-  }
-  // The nickname the admin gave this login, or '' (e.g. the shared staff login or the kitchen).
-  let loginName = '';
-  function lookUpNickname(user) {
-    if (!user || !staffDoc()) return Promise.resolve('');
-    return staffDoc().get()
-      .then((snap) => ((snap.exists && snap.data().users) || {})[String(user.email || '').toLowerCase()] || '')
-      .catch(() => '');
-  }
+  // Admin pages watch the menu once signed in; staff pages start it once the phone is set up (staffGate).
+  if (auth && window.IS_ADMIN) auth.onAuthStateChanged((u) => u && watchMenu());
 
   // ----- VAT -----
   // Prices include VAT. Each section has a VAT type (cfg.vatTypes, e.g. "20% eaten in, 0% takeaway") in
@@ -224,83 +212,290 @@
     return batch.commit();
   }
 
-  // Staff sign-in. Shows a sign-in box until the device is signed in (it stays signed in after that),
-  // then calls onReady() once. Orders can only be read or sent by the staff account (see firestore.rules).
-  // opts.askName: also ask for the person's name (waiter app). Asked once per device.
-  function whenSignedIn(onReady, opts) {
+  // ----- Staff and phones -----
+  // Staff list, kept by the admin on staff.html: settings/staff = { users: { username: { name, email } } }.
+  // Staff don't have passwords. Instead each phone or tablet is set up once by the admin (settings/devices),
+  // and after that staff just tap their name. Only the admin login has a password.
+  const settingsRef = () => db.collection('restaurants').doc(cfg.restaurantId).collection('settings');
+  function staffDoc() {
+    return db ? settingsRef().doc('staff') : null;
+  }
+  function adminsDoc() {
+    return db ? settingsRef().doc('admins') : null;
+  }
+  function devicesDoc() {
+    return db ? settingsRef().doc('devices') : null;
+  }
+  function deviceRequestsRef() {
+    return db ? db.collection('restaurants').doc(cfg.restaurantId).collection('deviceRequests') : null;
+  }
+  // The saved staff list as [{ key, name, email }] sorted by name. (Lists saved before were { email: nickname }.)
+  function staffList(data) {
+    const users = (data && data.users) || {};
+    const out = {};
+    Object.keys(users).forEach((k) => {
+      const v = users[k];
+      const name = String((typeof v === 'string' ? v : v && v.name) || '').trim();
+      if (!name) return;
+      const email = typeof v === 'string' ? (k.includes('@') ? k : '') : String((v && v.email) || '');
+      out[name.toLowerCase()] = { key: name.toLowerCase(), name, email };
+    });
+    return Object.values(out).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const DEVICE_OK = 'deviceOk:' + cfg.restaurantId;
+  const STAFF_CACHE = 'staff:' + cfg.restaurantId;
+  function cachedStaff() {
+    try { return JSON.parse(localStorage.getItem(STAFF_CACHE) || '[]'); } catch (e) { return []; }
+  }
+  function firstUser(a) {
+    return new Promise((res) => { const off = a.onAuthStateChanged((u) => { off(); res(u); }); });
+  }
+  // Gives this phone its own hidden Firebase identity (the first time), then checks that the admin has set it up.
+  // Resolves 'ok' or 'setup' (not set up yet, or removed by the admin).
+  async function checkDevice() {
+    let user = await firstUser(auth);
+    if (!user) {
+      try { user = (await auth.signInAnonymously()).user; } catch (err) {
+        if (err.code === 'auth/operation-not-allowed') throw new Error('In Firebase, turn on Authentication > Sign-in method > Anonymous.');
+        throw err;
+      }
+    }
+    try {
+      const snap = await staffDoc().get({ source: 'server' });
+      localStorage.setItem(DEVICE_OK, '1');
+      localStorage.setItem(STAFF_CACHE, JSON.stringify(staffList(snap.exists ? snap.data() : null)));
+      return 'ok';
+    } catch (err) {
+      if (err.code === 'permission-denied') { localStorage.removeItem(DEVICE_OK); return 'setup'; }
+      if (localStorage.getItem(DEVICE_OK)) return 'ok'; // no internet right now, but this phone was set up before
+      throw new Error('Could not reach the internet. Check the Wi-Fi and try again.');
+    }
+  }
+  // The admin login, if the admin is signed in on this phone (it is kept separate from the staff side).
+  function adminApp() {
+    return firebase.apps.find((a) => a.name === 'admin') || firebase.initializeApp(cfg.firebase, 'admin');
+  }
+  // Sets up this phone, using the admin login already on it or the admin email and password typed in.
+  async function approveThisDevice(name, email, pw) {
+    const uid = auth.currentUser.uid;
+    let app = adminApp(), tmp = null;
+    if (!(await firstUser(app.auth())) || email) {
+      tmp = app = firebase.initializeApp(cfg.firebase, 'setup-' + Date.now());
+      try { await app.auth().signInWithEmailAndPassword(email, pw); } catch (e) { tmp.delete(); throw new Error('Wrong admin email or password.'); }
+    }
+    const by = app.auth().currentUser.email || '';
+    try {
+      const s = app.firestore().collection('restaurants').doc(cfg.restaurantId);
+      await s.collection('settings').doc('devices').set({ devices: { [uid]: { name: name || 'Phone', approvedAt: Date.now(), approvedBy: by } } }, { merge: true });
+      await s.collection('deviceRequests').doc(uid).delete().catch(() => {});
+      if (email) localStorage.setItem('adminEmail', email);
+    } catch (e) {
+      throw new Error(e.code === 'permission-denied' ? 'That is not an admin login.' : 'Could not set up: ' + e.message);
+    } finally {
+      if (tmp) { await tmp.auth().signOut().catch(() => {}); tmp.delete(); }
+    }
+  }
+  function guessDeviceName() {
+    const ua = navigator.userAgent;
+    if (window.IS_KITCHEN) return 'Kitchen';
+    if (/iPad/.test(ua)) return 'iPad';
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+    return 'Computer';
+  }
+  // Emails the admin a link to choose a new password.
+  function sendAdminReset(email) {
+    email = String(email || '').trim() || (prompt('Admin email address') || '').trim();
+    if (!email) return Promise.resolve('');
+    const a = window.IS_ADMIN ? auth : adminApp().auth();
+    return a.sendPasswordResetEmail(email).then(
+      () => 'If ' + email + ' is the admin email, a link to set a new password has been sent. Check the junk folder too.',
+      (err) => (err.code === 'auth/invalid-email' ? 'That email address is not valid.' : 'Could not send: ' + err.message),
+    );
+  }
+
+  // The screens shown over the page: set up this phone, and "Who's using this phone?".
+  let overlay = null;
+  function showOverlay(html) {
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.className = 'login';
+      document.body.appendChild(overlay);
+    }
+    overlay.classList.remove('hidden');
+    overlay.innerHTML = '<div class="login-card">' + html + '</div>';
+    return overlay.firstChild;
+  }
+  function hideOverlay() { if (overlay) overlay.classList.add('hidden'); }
+  const head = () => `<h2>${esc(cfg.restaurantName)}</h2>`;
+
+  function errorScreen(msg) {
+    return new Promise((res) => {
+      const c = showOverlay(head() + `<p class="err">${esc(msg)}</p><button class="primary wide">Try again</button>`);
+      c.querySelector('button').onclick = res;
+    });
+  }
+
+  // Resolves once the admin has set up this phone (here, or from the Staff page).
+  function setupScreen() {
+    return new Promise(async (resolve) => {
+      const signedInAdmin = await firstUser(adminApp().auth());
+      const ios = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+      const c = showOverlay(head() + `<p><b>Set up this ${window.IS_KITCHEN ? 'screen' : 'phone'}</b> (only once). After that, staff just tap their name. No passwords.</p>
+        <input name="dev" placeholder="Name for this phone, e.g. Sam's phone" maxlength="40" value="${esc(guessDeviceName())}" />
+        ${ios ? '<p class="small">iPhone/iPad: add the app to the Home Screen first and set it up from there, or it will ask again.</p>' : ''}
+        <form class="adminForm" style="margin-top:14px">
+          ${signedInAdmin
+            ? `<p class="small">Signed in as admin (${esc(signedInAdmin.email)}).</p>`
+            : `<p class="small">Admin, sign in to set it up now:</p>
+               <input name="email" type="email" autocomplete="username" placeholder="Admin email" value="${esc(localStorage.getItem('adminEmail') || '')}" required />
+               <input name="pw" type="password" autocomplete="current-password" placeholder="Admin password" required />`}
+          <p class="err small"></p>
+          <button class="primary wide">Set up this phone</button>
+          ${signedInAdmin ? '' : '<button type="button" class="linkbtn forgot">Forgot admin password?</button>'}
+        </form>
+        <div style="border-top:1px solid #d8cfc2; margin-top:12px; padding-top:8px">
+          <p class="small">Admin not here? Send a request, and the admin approves it on the Staff page.</p>
+          <button type="button" class="wide reqBtn">Ask the admin to approve</button>
+          <p class="small reqNote"></p>
+        </div>`);
+      const f = c.querySelector('form');
+      const err = (m) => (f.querySelector('.err').textContent = m || '');
+      let polling = null;
+      const done = () => { clearInterval(polling); resolve(); };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        err('');
+        f.querySelector('.primary').disabled = true;
+        try {
+          await approveThisDevice(c.querySelector('[name=dev]').value.trim(), f.email ? f.email.value.trim() : '', f.pw ? f.pw.value : '');
+          done();
+        } catch (x) { err(x.message); }
+        f.querySelector('.primary').disabled = false;
+      };
+      const fb = f.querySelector('.forgot');
+      if (fb) fb.onclick = () => sendAdminReset(f.email.value).then(err);
+      c.querySelector('.reqBtn').onclick = async () => {
+        const note = c.querySelector('.reqNote');
+        try {
+          await deviceRequestsRef().doc(auth.currentUser.uid).set({ name: c.querySelector('[name=dev]').value.trim() || guessDeviceName(), time: Date.now() });
+          note.textContent = 'Request sent. This screen moves on by itself once the admin approves it.';
+          clearInterval(polling);
+          polling = setInterval(() => checkDevice().then((s) => s === 'ok' && done()).catch(() => {}), 8000);
+        } catch (x) { note.textContent = 'Could not send: ' + x.message; }
+      };
+    });
+  }
+
+  // "Who's using this phone?": staff tap their name (the username the admin added on the Staff page).
+  async function pickName() {
+    let list = cachedStaff();
+    try { const snap = await staffDoc().get(); list = staffList(snap.exists ? snap.data() : null); localStorage.setItem(STAFF_CACHE, JSON.stringify(list)); } catch (e) {}
+    return new Promise((resolve) => {
+      const c = showOverlay(head() + `<p><b>Who's using this phone?</b> Tap your name.</p>
+        <div class="names">${list.map((u) => `<button class="primary" data-n="${esc(u.name)}">${esc(u.name)}</button>`).join('')}</div>
+        ${list.length ? '<p class="small">Not on the list? Ask the admin to add you on the Staff page.</p>'
+          : '<form><input name="n" placeholder="Your name" maxlength="20" required /><button class="primary wide" style="margin-top:10px">Continue</button></form><p class="small">The admin can add staff names on the Staff page, so you can just tap yours.</p>'}`);
+      const pick = (n) => { setStaffName(n); resolve(); };
+      c.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => pick(b.dataset.n)));
+      const f = c.querySelector('form');
+      if (f) f.onsubmit = (e) => { e.preventDefault(); pick(f.n.value.trim()); };
+    });
+  }
+
+  // Staff side: makes sure this phone is set up and (opts.askName) someone has picked their name.
+  async function staffGate(opts) {
     opts = opts || {};
-    if (!auth) { onReady(); return; }
+    const wait = setTimeout(() => showOverlay(head() + '<p>Checking this phone...</p>'), 600);
+    // A phone set up before starts straight away; the check runs in the background in case the admin removed it.
+    const quick = localStorage.getItem(DEVICE_OK) && (await firstUser(auth));
+    if (quick) {
+      checkDevice().then((s) => { if (s === 'setup') location.reload(); }).catch(() => {});
+    } else {
+      for (;;) {
+        let s;
+        try { s = await checkDevice(); } catch (e) { clearTimeout(wait); await errorScreen(e.message); continue; }
+        clearTimeout(wait);
+        if (s === 'ok') break;
+        await setupScreen();
+      }
+    }
+    clearTimeout(wait);
+    if (opts.askName && !staffName()) await pickName();
+    hideOverlay();
+    watchMenu();
+  }
+
+  // Admin pages: sign in with the admin email and password.
+  function adminSignIn(onReady) {
     let started = false;
     const box = document.createElement('div');
     box.className = 'login hidden';
     box.innerHTML = `<form class="login-card">
-        <h2>${esc(cfg.restaurantName)}</h2><p class="small">${window.IS_ADMIN ? 'Admin sign-in' : 'Staff sign-in'} (only needed once on this device)</p>
-        <input name="email" type="email" autocomplete="username" placeholder="${window.IS_ADMIN ? 'Admin' : 'Staff'} email" required />
+        <h2>${esc(cfg.restaurantName)}</h2><p class="small">Admin sign-in</p>
+        <input name="email" type="email" autocomplete="username" placeholder="Admin email" value="${esc(localStorage.getItem('adminEmail') || '')}" required />
         <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
         <p class="err small"></p>
-        <button class="primary wide">Sign in</button></form>`;
+        <button class="primary wide">Sign in</button>
+        <button type="button" class="linkbtn forgot">Forgot password?</button></form>`;
     document.body.appendChild(box);
     const form = box.querySelector('form');
+    const err = (m) => (form.querySelector('.err').textContent = m || '');
     form.onsubmit = (e) => {
       e.preventDefault();
-      form.querySelector('.err').textContent = '';
-      auth.signInWithEmailAndPassword(form.email.value.trim(), form.pw.value).catch(() => {
-        form.querySelector('.err').textContent = 'Wrong email or password.';
-      });
+      err('');
+      const email = form.email.value.trim();
+      auth.signInWithEmailAndPassword(email, form.pw.value)
+        .then(() => localStorage.setItem('adminEmail', email))
+        .catch(() => err('Wrong email or password. Tap "Forgot password?" to set a new one.'));
     };
-    // Signed in already but no name saved on this device: ask for the name only.
-    const nameBox = document.createElement('div');
-    nameBox.className = 'login hidden';
-    nameBox.innerHTML = `<form class="login-card"><h2>${esc(cfg.restaurantName)}</h2>
-        <p class="small">Your name, shown on orders (asked once on this device)</p>
-        <input name="name" placeholder="Your name" required /><button class="primary wide" style="margin-top:12px">Continue</button></form>`;
-    document.body.appendChild(nameBox);
-    let signedIn = false;
-    const go = () => { if (signedIn && !started && (!opts.askName || staffName())) { started = true; onReady(); } };
-    nameBox.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      setStaffName(e.target.name.value.trim());
-      nameBox.classList.add('hidden');
-      go();
-    };
+    form.querySelector('.forgot').onclick = () => sendAdminReset(form.email.value).then(err);
     const show = (user) => {
-      signedIn = !!user;
-      box.classList.toggle('hidden', signedIn);
-      nameBox.classList.toggle('hidden', !(signedIn && opts.askName && !staffName()));
-      go();
+      box.classList.toggle('hidden', !!user);
+      if (user && !started) { started = true; onReady(); }
     };
     auth.onAuthStateChanged((user) => {
-      if (!user) { loginName = ''; return show(user); }
-      if (!window.IS_ADMIN) {
-        // Waiter app: the name on orders comes from the nickname the admin set for this login.
-        // Only the shared staff login (no nickname) is asked for a name, once per phone.
-        if (!opts.askName) return show(user);
-        return lookUpNickname(user).then((nick) => {
-          loginName = nick;
-          if (nick) setStaffName(nick);
-          show(user);
-        });
-      }
-      // Admin pages: make sure this is the admin login, not the staff one. Only the admin email
-      // may read settings/adminCheck (see firestore.rules); anyone else is signed out again.
-      db.collection('restaurants').doc(cfg.restaurantId).collection('settings').doc('adminCheck').get({ source: 'server' })
+      if (!user) return show(user);
+      // Make sure this is an admin login: only admins may read settings/adminCheck (see firestore.rules).
+      // If nobody is admin yet (a new restaurant), the first person to sign in here becomes the admin.
+      const me = String(user.email || '').toLowerCase();
+      settingsRef().doc('adminCheck').get({ source: 'server' })
         .then(() => show(user))
-        .catch((err) => {
-          if (err && err.code === 'unavailable') return show(user); // no internet right now: let them in, Firebase still guards the data
-          auth.signOut();
-          form.querySelector('.err').textContent = 'That is not the admin login.';
+        .catch((e) => {
+          if (e && e.code === 'unavailable') return show(user); // no internet right now: let them in, Firebase still guards the data
+          return adminsDoc().set({ emails: { [me]: { addedAt: Date.now(), addedBy: me } } })
+            .then(() => show(user))
+            .catch(() => { auth.signOut(); err('That is not an admin login.'); });
         });
     });
   }
 
+  // Shows the right sign-in for the page, then calls onReady() once.
+  // Staff pages: opts.askName also asks who is using the phone (waiter app). Admin pages: admin email and password.
+  function whenSignedIn(onReady, opts) {
+    if (!auth) { onReady(); return; }
+    if (window.IS_ADMIN) return adminSignIn(onReady);
+    staffGate(opts).then(onReady);
+  }
+
+  // Admin: change the password (needs the current one). Staff: lets the next person pick their name.
+  function changeAdminPassword(current, next) {
+    const u = auth.currentUser;
+    return u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, current))
+      .catch(() => { throw new Error('The current password is wrong.'); })
+      .then(() => u.updatePassword(next));
+  }
+
   function signOut() {
-    if (!window.IS_ADMIN && !window.IS_KITCHEN) localStorage.removeItem('waiterName'); // next person on this phone gets their own name
-    return auth ? auth.signOut().then(() => location.reload()) : Promise.resolve();
+    if (window.IS_ADMIN) return auth ? auth.signOut().then(() => location.reload()) : Promise.resolve();
+    localStorage.removeItem('waiterName'); // the phone stays set up; the next person taps their name
+    location.reload();
+    return Promise.resolve();
   }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, loginName: () => loginName, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, adminsDoc, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();
