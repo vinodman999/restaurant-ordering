@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Nothing to fill in: paste this file into Firestore > Rules once and Publish.
     // Admins are kept in the app (Staff & phones page), in settings/admins = { emails: { email: {...} } }.
-    // The first person to sign in on an admin page becomes the admin; after that only an admin can add or remove admins.
+    // The first admin registers on an admin page ("Create the admin account"); after that only an admin can add or remove admins.
     // Staff phones are set up by an admin (settings/devices). Staff have no passwords.
     function email() {
       return request.auth.token.get('email', '').lower();
@@ -56,6 +56,14 @@ service cloud.firestore {
       allow create: if request.auth != null && email() != ''
                     && request.resource.data.emails.keys().hasOnly([email()]) && request.resource.data.emails.size() == 1;
       allow update: if isAdmin(restaurantId) && request.resource.data.emails is map && request.resource.data.emails.size() > 0;
+    }
+    // Admin usernames: adminNames/{username} = { email }, so admins can sign in with a username.
+    // Anyone can look up one name (needed before sign-in), nobody can list them; only admins change them.
+    match /restaurants/{restaurantId}/adminNames/{name} {
+      allow get: if true;
+      allow create: if isAdmin(restaurantId) && name.matches('^[a-z0-9._-]{2,20}$')
+                    && request.resource.data.keys().hasOnly(['email']) && request.resource.data.email is string;
+      allow delete: if isAdmin(restaurantId);
     }
     // Lets the admin pages (reports, menu editor) check that the admin login was used. The document doesn't need to exist.
     match /restaurants/{restaurantId}/settings/adminCheck {
