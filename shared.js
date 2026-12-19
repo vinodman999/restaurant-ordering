@@ -220,6 +220,9 @@
   function staffDoc() {
     return db ? settingsRef().doc('staff') : null;
   }
+  function adminsDoc() {
+    return db ? settingsRef().doc('admins') : null;
+  }
   function devicesDoc() {
     return db ? settingsRef().doc('devices') : null;
   }
@@ -287,7 +290,7 @@
       await s.collection('deviceRequests').doc(uid).delete().catch(() => {});
       if (email) localStorage.setItem('adminEmail', email);
     } catch (e) {
-      throw new Error(e.code === 'permission-denied' ? 'That is not the admin login.' : 'Could not set up: ' + e.message);
+      throw new Error(e.code === 'permission-denied' ? 'That is not an admin login.' : 'Could not set up: ' + e.message);
     } finally {
       if (tmp) { await tmp.auth().signOut().catch(() => {}); tmp.delete(); }
     }
@@ -453,13 +456,16 @@
     };
     auth.onAuthStateChanged((user) => {
       if (!user) return show(user);
-      // Make sure this is the admin login. Only the admin email may read settings/adminCheck (see firestore.rules).
+      // Make sure this is an admin login: only admins may read settings/adminCheck (see firestore.rules).
+      // If nobody is admin yet (a new restaurant), the first person to sign in here becomes the admin.
+      const me = String(user.email || '').toLowerCase();
       settingsRef().doc('adminCheck').get({ source: 'server' })
         .then(() => show(user))
         .catch((e) => {
           if (e && e.code === 'unavailable') return show(user); // no internet right now: let them in, Firebase still guards the data
-          auth.signOut();
-          err('That is not the admin login.');
+          return adminsDoc().set({ emails: { [me]: { addedAt: Date.now(), addedBy: me } } })
+            .then(() => show(user))
+            .catch(() => { auth.signOut(); err('That is not an admin login.'); });
         });
     });
   }
@@ -491,5 +497,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, adminsDoc, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();

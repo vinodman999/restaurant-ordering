@@ -1,52 +1,65 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Change ADMIN_EMAIL_HERE to the admin login you created in Firebase Authentication.
-    // STAFF_EMAIL_HERE is the old shared staff login: keep it while phones still use it, or leave it as it is.
-    // The admin can do everything; staff phones are set up by the admin (settings/devices), no staff passwords.
+    // Nothing to fill in: paste this file into Firestore > Rules once and Publish.
+    // Admins are kept in the app (Staff & phones page), in settings/admins = { emails: { email: {...} } }.
+    // The first person to sign in on an admin page becomes the admin; after that only an admin can add or remove admins.
+    // Staff phones are set up by an admin (settings/devices). Staff have no passwords.
     function email() {
-      return request.auth.token.get('email', '');
+      return request.auth.token.get('email', '').lower();
     }
-    function isAdmin() {
-      return request.auth != null && email() in ['ADMIN_EMAIL_HERE'];
+    function adminsPath(restaurantId) {
+      return /databases/$(database)/documents/restaurants/$(restaurantId)/settings/admins;
+    }
+    function isAdmin(restaurantId) {
+      return request.auth != null && email() != ''
+        && exists(adminsPath(restaurantId)) && email() in get(adminsPath(restaurantId)).data.emails;
     }
     function devicesPath(restaurantId) {
       return /databases/$(database)/documents/restaurants/$(restaurantId)/settings/devices;
     }
-    // Staff = a phone the admin set up (Staff & phones page), the old shared staff login, or the admin.
+    // Staff = a phone an admin set up (Staff & phones page), or an admin.
     function isStaff(restaurantId) {
       return request.auth != null && (
-        isAdmin() || email() in ['STAFF_EMAIL_HERE']
+        isAdmin(restaurantId)
         || (exists(devicesPath(restaurantId)) && request.auth.uid in get(devicesPath(restaurantId)).data.devices)
       );
     }
     // The menu: every phone reads it, only the admin can change it (menu editor, admin.html).
     match /restaurants/{restaurantId}/settings/menu {
       allow read: if isStaff(restaurantId);
-      allow write: if isAdmin()
+      allow write: if isAdmin(restaurantId)
                    && request.resource.data.categories is list
                    && request.resource.data.choiceLists is map;
     }
     // The staff list: { users: { username: { name, email } } }. Phones read it for "Who's using this phone?"; only the admin changes it.
     match /restaurants/{restaurantId}/settings/staff {
       allow read: if isStaff(restaurantId);
-      allow write: if isAdmin() && request.resource.data.users is map;
+      allow write: if isAdmin(restaurantId) && request.resource.data.users is map;
     }
     // Phones the admin has set up: { devices: { uid: { name, approvedAt, approvedBy } } }. Only the admin reads or changes it.
     match /restaurants/{restaurantId}/settings/devices {
-      allow read: if isAdmin();
-      allow write: if isAdmin() && request.resource.data.devices is map;
+      allow read: if isAdmin(restaurantId);
+      allow write: if isAdmin(restaurantId) && request.resource.data.devices is map;
     }
     // A new phone asking to be set up. It can only write its own request; the admin approves or dismisses it.
     match /restaurants/{restaurantId}/deviceRequests/{uid} {
       allow create, update: if request.auth != null && request.auth.uid == uid
                             && request.resource.data.keys().hasOnly(['name', 'time'])
                             && request.resource.data.name is string && request.resource.data.name.size() <= 40;
-      allow read, delete: if isAdmin();
+      allow read, delete: if isAdmin(restaurantId);
+    }
+    // The admins. Created once by the first admin (only with their own email); after that only admins change it,
+    // and there is always at least one.
+    match /restaurants/{restaurantId}/settings/admins {
+      allow read: if isAdmin(restaurantId);
+      allow create: if request.auth != null && email() != ''
+                    && request.resource.data.emails.keys().hasOnly([email()]) && request.resource.data.emails.size() == 1;
+      allow update: if isAdmin(restaurantId) && request.resource.data.emails is map && request.resource.data.emails.size() > 0;
     }
     // Lets the admin pages (reports, menu editor) check that the admin login was used. The document doesn't need to exist.
     match /restaurants/{restaurantId}/settings/adminCheck {
-      allow read: if isAdmin();
+      allow read: if isAdmin(restaurantId);
     }
     match /restaurants/{restaurantId}/orders/{orderId} {
       allow read: if isStaff(restaurantId);

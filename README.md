@@ -16,8 +16,8 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
-2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Under Users > Add user, add the **admin** login, e.g. `admin@yourrestaurant.com`, with a password only the owner knows. Use a real inbox, so "Forgot password?" can email a reset link. Staff have no passwords: the admin sets up each phone once (see Installing on phones), then staff just tap their name.
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules`, replace `ADMIN_EMAIL_HERE` with the admin email from step 2 (and `STAFF_EMAIL_HERE` with the old shared staff email if phones still use one), and click Publish. Now only phones the admin has set up can see or send orders, and only the admin can open Reports, change the menu and manage staff. Paste the rules again whenever `firestore.rules` changes.
+2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Under Users > Add user, add your admin login (a real email you can open, so "Forgot password?" works) with a password. Staff have no passwords: an admin sets up each phone once (see Installing on phones), then staff just tap their name.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` as it is (there is nothing to fill in) and click Publish. Then straight away open **Staff & phones** from the home screen (tap **Admin**) and sign in with the admin login: the first person to sign in there becomes the admin. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
@@ -50,5 +50,5 @@ Yes. The code has no passwords in it. The Firebase settings in `config.js` only 
 
 If a phone is lost or no longer used, remove it under **Phones and tablets** on **Staff & phones**; it stops working straight away. Remove a staff member from the Staff list when they leave.
 
-## Admin password
-Change it on **Staff & phones** (needs the current one). Forgotten it? Tap **Forgot password?** on any admin sign-in and a reset link goes to the admin email. If that inbox is not available, the Firebase console (Authentication > Users > ⋮ > Reset password) can do it too.
+## Admins and passwords
+Add or remove admins on **Staff & phones** (there is always at least one). Change your password there too (needs the current one). Forgotten it? Tap **Forgot password?** on any admin sign-in and a reset link goes to the admin email. If that inbox is not available, the Firebase console (Authentication > Users > ⋮ > Reset password) can do it too.

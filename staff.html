@@ -52,7 +52,18 @@
       <div id="requests"></div>
       <div id="devices"><p class="empty">Loading...</p></div>
 
-      <h2 style="margin-top: 28px">Admin password</h2>
+      <h2 style="margin-top: 28px">Admins</h2>
+      <p class="small">Admins sign in with email and password and can use Reports, the Menu editor and this page.</p>
+      <div id="admins"><p class="empty">Loading...</p></div>
+      <form id="adminForm" class="box">
+        <h3>Add an admin</h3>
+        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Their email" required />
+        <input name="pw" class="in-text" type="text" autocomplete="new-password" placeholder="Password for them (at least 6 characters)" minlength="6" required />
+        <p class="small">Give them this password. They can change it here, or use "Forgot password?" at sign-in.</p>
+        <button class="primary wide">Add admin</button>
+      </form>
+
+      <h2 style="margin-top: 28px">Your password</h2>
       <form id="pwForm" class="box" style="margin-top: 6px">
         <h3>Change password</h3>
         <input name="cur" class="in-text" type="password" autocomplete="current-password" placeholder="Current password" required />
@@ -158,7 +169,52 @@
         } catch (err) { banner('Not saved: ' + err.message); }
       };
 
-      // ----- Admin password -----
+      // ----- Admins: settings/admins = { emails: { email: { addedAt, addedBy } } } -----
+      let admins = {};
+      function renderAdmins() {
+        const list = Object.keys(admins).sort();
+        $('admins').innerHTML = list.map((e) => `<div class="person" data-e="${esc(e)}"><div><b>${esc(e)}</b>
+            <div class="small">${e === adminEmail().toLowerCase() ? 'You' : 'Added ' + esc(when(admins[e].addedAt))}</div></div>
+            ${list.length > 1 ? '<button class="mini danger" data-act="remove">Remove</button>' : ''}</div>`).join('');
+      }
+      $('admins').onclick = (ev) => {
+        const b = ev.target.closest('button[data-act=remove]');
+        if (!b) return;
+        const e = b.closest('.person').dataset.e;
+        const self = e === adminEmail().toLowerCase();
+        if (!confirm(self ? 'Remove yourself as admin? You will be signed out.' : 'Remove ' + e + ' as admin?')) return;
+        // Emails contain dots, so the field is named with a FieldPath.
+        App.adminsDoc().update(new firebase.firestore.FieldPath('emails', e), firebase.firestore.FieldValue.delete())
+          .then(() => toast('Removed'), (err) => banner('Not saved: ' + err.message));
+      };
+      $('adminForm').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        const email = f.email.value.trim().toLowerCase();
+        if (admins[email]) return banner(email + ' is already an admin.');
+        f.querySelector('button').disabled = true;
+        banner('');
+        // Create their login on a separate Firebase app, so you stay signed in here.
+        const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
+        let note = '';
+        try {
+          await tmp.auth().createUserWithEmailAndPassword(email, f.pw.value);
+          await tmp.auth().signOut();
+        } catch (err) {
+          if (err.code === 'auth/email-already-in-use') note = email + ' already had a login, so its own password still applies.';
+          else { banner('Could not add: ' + err.message); f.querySelector('button').disabled = false; tmp.delete(); return; }
+        }
+        tmp.delete();
+        try {
+          await App.adminsDoc().update(new firebase.firestore.FieldPath('emails', email), { addedAt: Date.now(), addedBy: adminEmail() });
+          f.reset();
+          banner(note);
+          toast(email + ' is now an admin');
+        } catch (err) { banner('Not saved: ' + err.message); }
+        f.querySelector('button').disabled = false;
+      };
+
+      // ----- Your password -----
       $('pwForm').onsubmit = (ev) => {
         ev.preventDefault();
         const f = ev.target;
@@ -179,6 +235,14 @@
         App.devicesDoc().onSnapshot(
           (snap) => { devices = (snap.exists && snap.data().devices) || {}; renderDevices(); },
           (err) => banner('Could not load phones: ' + err.message + rulesHint),
+        );
+        App.adminsDoc().onSnapshot(
+          (snap) => {
+            admins = (snap.exists && snap.data().emails) || {};
+            if (!admins[adminEmail().toLowerCase()]) return App.signOut(); // removed as admin
+            renderAdmins();
+          },
+          (err) => (err.code === 'permission-denied' ? App.signOut() : banner('Could not load admins: ' + err.message + rulesHint)),
         );
         App.deviceRequestsRef().onSnapshot((q) => renderRequests(q.docs), (err) => banner('Could not load requests: ' + err.message + rulesHint));
       });
