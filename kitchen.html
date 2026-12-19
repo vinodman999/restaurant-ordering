@@ -62,6 +62,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
     <script>window.IS_KITCHEN = true; // actions here are recorded as "Kitchen"</script>
     <script src="config.js"></script>
     <script src="menu.js"></script>
@@ -147,14 +148,14 @@
           const key = i.id || i.name;
           let s = byItem.get(key);
           if (!s) { s = { name: i.name, qty: 0, choices: new Map(), where: [] }; byItem.set(key, s); }
-          s.qty += i.qty;
+          s.qty += Number(i.qty) || 0;
           if (i.choices) s.choices.set(i.choices, (s.choices.get(i.choices) || 0) + i.qty);
           const w = tableLabel(o.table, o.customer);
           if (!s.where.includes(w)) s.where.push(w);
         }));
         return [...byItem.values()]
           .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
-          .map((s) => `<li><b>${s.qty} x</b>${esc(s.name)}${[...s.choices]
+          .map((s) => `<li><b>${esc(s.qty)} x</b>${esc(s.name)}${[...s.choices]
             .map(([c, q]) => `<div class="s-sub">${q} x ${esc(c)}</div>`).join('')}<div class="s-where">${s.where.map(esc).join(', ')}</div></li>`)
           .join('');
       }
@@ -177,11 +178,11 @@
         $('tickets').innerHTML = open
           .map((o) => {
             const m = minsAgo(o);
-            return `<div class="ticket ${m >= 20 ? 'late' : ''} ${o._prio ? 'priority' : ''}" data-id="${o.id}">
+            return `<div class="ticket ${m >= 20 ? 'late' : ''} ${o._prio ? 'priority' : ''}" data-id="${esc(o.id)}">
               <div class="t-head"><strong>${esc(tableLabel(o.table, o.customer))}${o._prio ? ' <span class="prio">PRIORITY</span>' : o.extra ? ' <span class="extra">EXTRA</span>' : ''}</strong><span class="t-meta">${timeOf(o)} · ${m} min · ${esc(o.waiter || '')}</span></div>
               ${o._prio ? '<div class="prio-why">Extra for a table already eating: cook first</div>' : ''}
               <ul class="t-items">${o.items
-                .map((i) => `<li><b>${i.qty} x</b>${esc(i.name)}${i.choices ? `<div class="t-choice">${esc(i.choices)}</div>` : ''}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
+                .map((i) => `<li><b>${esc(i.qty)} x</b>${esc(i.name)}${i.choices ? `<div class="t-choice">${esc(i.choices)}</div>` : ''}${i.note ? `<div class="t-note">${esc(i.note)}</div>` : ''}</li>`)
                 .join('')}</ul>
               ${o.note ? `<div class="t-onote">${esc(o.note)}</div>` : ''}
               <div class="t-btns">
@@ -191,7 +192,7 @@
           .join('');
         const done = orders.filter((o) => o.status !== 'new').sort((a, b) => (a.statusTime || 0) - (b.statusTime || 0)).slice(-8).reverse();
         $('done').innerHTML = done
-          .map((o) => `<div class="card st-done" data-id="${o.id}"><div><strong>${esc(tableLabel(o.table, o.customer))}</strong> <span class="small">${timeOf(o)} · ${o.items.map((i) => i.qty + ' x ' + esc(i.name)).join(', ')}</span></div>${o.status === 'ready' && !o.paid ? '<button data-s="new">Undo</button>' : ''}</div>`)
+          .map((o) => `<div class="card st-done" data-id="${esc(o.id)}"><div><strong>${esc(tableLabel(o.table, o.customer))}</strong> <span class="small">${timeOf(o)} · ${o.items.map((i) => esc(i.qty) + ' x ' + esc(i.name)).join(', ')}</span></div>${o.status === 'ready' && !o.paid ? '<button data-s="new">Undo</button>' : ''}</div>`)
           .join('') || '<p class="small">Nothing yet.</p>';
       }
       document.body.addEventListener('click', (e) => {

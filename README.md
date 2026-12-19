@@ -17,7 +17,7 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
 2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Nothing else to add there: admins register in the app, and staff have no passwords (an admin sets up each phone once, see Installing on phones, then staff just tap their name).
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` as it is (there is nothing to fill in) and click Publish. Then straight away open the app: with no admin yet, it shows **Create the admin account**. Enter a username (e.g. `admin`), your email (used for password resets) and a password. This only works while there is no admin. Admins then sign in with the username or the email. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` and click Publish (if you changed `restaurantId` in `config.js`, change it in `ours()` at the top of the rules too). Then straight away open the app: with no admin yet, it shows **Create the admin account**. Enter a username (e.g. `admin`), your email (used for password resets) and a password. This only works while there is no admin. Admins then sign in with the username or the email. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
@@ -52,6 +52,16 @@ Edit the files on GitHub, then bump the version in `service-worker.js` (e.g. `or
 Yes. The code has no passwords in it. The Firebase settings in `config.js` only say which Firebase project to talk to; they are meant to be public. What protects the orders is the staff sign-in plus the security rules.
 
 If a phone is lost or no longer used, remove it under **Phones and tablets** on **Staff & phones**; it stops working straight away. Remove a staff member from the Staff list when they leave.
+
+## Security checklist (Firebase and Google Cloud consoles)
+The security rules already stop anyone who is not an admin or a set-up phone from reading or changing anything. These extra steps make it harder to misuse your Firebase project:
+
+1. **Restrict the API key.** console.cloud.google.com > pick the project > APIs & Services > Credentials > the "Browser key" > Application restrictions: **Websites**. Add `https://vinodman999.github.io/*` and `https://asher-s-africana-orders.firebaseapp.com/*`. Save.
+2. **Turn on App Check.** Firebase > App Check > Apps > your web app > **reCAPTCHA Enterprise** > follow the link to create a key for the website `vinodman999.github.io` > paste the site key into Firebase and into `appCheckSiteKey` in `config.js`. Wait a day and check App Check > APIs > Cloud Firestore shows nearly all requests as "verified", then press **Enforce** for Cloud Firestore and Authentication.
+3. **Budget alert.** Firebase > gear > Usage and billing > Details & settings > create a budget (e.g. £5) with email alerts. On the free Spark plan there is no bill, the app just stops for the day if limits are hit.
+4. **Backups.** Needs the Blaze (pay as you go) plan: Firestore > Disaster recovery > turn on daily backups (a few pence a month for this size). On Spark, use Reports > Download CSV now and then.
+5. **Passwords.** Use a long admin password. Authentication > Settings > Password policy: require 10+ characters. Authentication > Settings > User actions: keep **Email enumeration protection** on.
+6. **Phones.** Only approve a phone request when the code on the request matches the code on a phone you can see. Remove lost phones and staff who leave straight away on Staff & phones.
 
 ## Admins and passwords
 Add or remove admins on **Staff & phones** (there is always at least one). Change your password there too (needs the current one). Forgotten it? Tap **Forgot password?** on any admin sign-in and type your username or email, and a reset link goes to your email. If that inbox is not available, the Firebase console (Authentication > Users > ⋮ > Reset password) can do it too.

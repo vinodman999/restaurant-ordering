@@ -24,6 +24,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
     <script>window.IS_ADMIN = true; // admin login only</script>
     <script src="config.js"></script>
     <script src="menu.js"></script>
@@ -151,7 +152,8 @@
       };
       function renderRequests(docs) {
         $('requests').innerHTML = docs.map((d) => `<div class="person" data-id="${esc(d.id)}" style="background:#fff6d6">
-            <div><b>${esc(d.data().name || 'Phone')}</b><div class="small">Asked to be set up ${esc(when(d.data().time))}</div></div>
+            <div><b>${esc(d.data().name || 'Phone')}</b><div class="small">Code <b class="code">${esc(App.phoneCode(d.id))}</b> · asked ${esc(when(d.data().time))}</div>
+              <div class="small">Only approve if this code is on a phone you can see. Dismiss anything you don't recognise.</div></div>
             <button class="mini" data-act="approve" style="background:var(--brand);color:#fff">Approve</button>
             <button class="mini" data-act="dismiss">Dismiss</button></div>`).join('');
       }
@@ -162,6 +164,7 @@
         const id = row.dataset.id;
         try {
           if (b.dataset.act === 'approve') {
+            if (!confirm('Approve this phone? Check the code ' + App.phoneCode(id) + ' is showing on the phone first.')) return;
             const name = row.querySelector('b').textContent;
             await App.devicesDoc().set({ devices: { [id]: { name, approvedAt: Date.now(), approvedBy: adminEmail() } } }, { merge: true });
             toast(name + ' is set up');
@@ -204,7 +207,7 @@
         try {
           if ((await App.adminNamesRef().doc(user).get({ source: 'server' })).exists) throw new Error('The username ' + user + ' is taken. Pick another.');
           // Create their login on a separate Firebase app, so you stay signed in here.
-          const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
+          const tmp = App.initApp('create-' + Date.now());
           let note = '';
           try {
             await tmp.auth().createUserWithEmailAndPassword(email, f.pw.value);
