@@ -13,7 +13,10 @@
     <link rel="stylesheet" href="style.css" />
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script src="config.js"></script>
+    <script src="menu.js"></script>
+    <script src="shared.js"></script>
   </head>
   <body>
     <header class="bar">
@@ -21,6 +24,22 @@
     </header>
     <!-- Home screen: tap a button to open that screen. -->
     <main class="view home">
+      <!-- Who is signed in on this phone, with Sign in / Sign out. -->
+      <div class="acct">
+        <div class="who" id="staffWho">Staff: checking...</div>
+        <button id="staffIn" class="go hidden">Sign in</button>
+        <button id="staffOut" class="hidden">Sign out</button>
+        <form id="staffForm" class="hidden">
+          <input name="email" type="email" autocomplete="username" placeholder="Email" required />
+          <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
+          <button class="go">Sign in</button>
+          <p class="err small" style="width: 100%; margin: 0"></p>
+        </form>
+      </div>
+      <div class="acct hidden" id="adminAcct">
+        <div class="who" id="adminWho"></div>
+        <button id="adminOut">Sign out admin</button>
+      </div>
       <h2>Staff</h2>
       <div class="tiles">
         <a class="tile" href="waiter.html"><span class="ic">&#128221;</span><b>Take orders</b><span class="small">Waiters: tables, orders, bills</span></a>
@@ -39,23 +58,60 @@
       <button id="adminBtn" class="linkbtn">Admin</button>
     </main>
     <script>
-      const cfg = window.APP_CONFIG;
-      document.getElementById('title').textContent = cfg.restaurantName;
+      const { cfg, esc } = App;
+      const $ = (id) => document.getElementById(id);
+      $('title').textContent = cfg.restaurantName;
       document.title = cfg.restaurantName;
       const showAdmin = () => {
-        document.getElementById('adminSec').classList.remove('hidden');
-        document.getElementById('adminBtn').classList.add('hidden');
+        $('adminSec').classList.remove('hidden');
+        $('adminBtn').classList.add('hidden');
       };
-      document.getElementById('adminBtn').onclick = showAdmin;
-      // Same named Firebase app as the admin pages, so it sees whether the admin is signed in on this phone.
+      $('adminBtn').onclick = showAdmin;
+
+      // ----- Staff login on this phone (the same one the waiter app and kitchen use) -----
+      if (!App.auth) $('staffWho').textContent = 'Not connected: add your Firebase settings to config.js.';
+      else App.auth.onAuthStateChanged((u) => {
+        $('staffIn').classList.toggle('hidden', !!u);
+        $('staffOut').classList.toggle('hidden', !u);
+        $('staffForm').classList.add('hidden');
+        if (!u) { $('staffWho').innerHTML = 'Staff: <b>not signed in</b>'; return; }
+        $('staffWho').innerHTML = 'Staff: signed in as <b>' + esc(u.email) + '</b>';
+        // Show the nickname the admin gave this login, if any.
+        App.staffDoc().get().then((snap) => {
+          const nick = ((snap.exists && snap.data().users) || {})[String(u.email).toLowerCase()];
+          if (nick) $('staffWho').innerHTML = 'Staff: signed in as <b>' + esc(nick) + '</b> <span class="small">' + esc(u.email) + '</span>';
+        }).catch(() => {});
+      });
+      $('staffIn').onclick = () => {
+        $('staffIn').classList.add('hidden');
+        $('staffForm').classList.remove('hidden');
+        $('staffForm').email.focus();
+      };
+      $('staffForm').onsubmit = (e) => {
+        e.preventDefault();
+        const f = e.target;
+        f.querySelector('.err').textContent = '';
+        App.auth.signInWithEmailAndPassword(f.email.value.trim(), f.pw.value)
+          .then(() => f.reset())
+          .catch(() => { f.querySelector('.err').textContent = 'Wrong email or password.'; });
+      };
+      $('staffOut').onclick = () => {
+        if (confirm('Sign this phone out? The next person signs in with their own login.')) App.signOut();
+      };
+
+      // ----- Admin login (separate, used by Reports, Menu editor and Staff logins) -----
       try {
-        if (window.firebase && cfg.firebase && cfg.firebase.apiKey && cfg.firebase.apiKey !== 'PASTE_HERE') {
-          firebase.initializeApp(cfg.firebase, 'admin').auth().onAuthStateChanged((u) => u && showAdmin());
+        if (App.auth) {
+          const adminAuth = firebase.initializeApp(cfg.firebase, 'admin').auth();
+          adminAuth.onAuthStateChanged((u) => {
+            $('adminAcct').classList.toggle('hidden', !u);
+            if (!u) return;
+            $('adminWho').innerHTML = 'Admin: signed in as <b>' + esc(u.email) + '</b>';
+            showAdmin();
+          });
+          $('adminOut').onclick = () => adminAuth.signOut().then(() => location.reload());
         }
       } catch (e) { console.warn(e); }
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
-      }
     </script>
   </body>
 </html>
