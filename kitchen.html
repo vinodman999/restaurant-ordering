@@ -11,7 +11,7 @@
     <title>Kitchen</title>
     <link rel="stylesheet" href="style.css" />
     <style>
-      .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+      .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; align-items: start; }
       .ticket { background: #fff; border-radius: 12px; padding: 12px; border-top: 8px solid var(--warn); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
       .ticket.ready { border-top-color: var(--ok); opacity: .85; }
       .ticket.late { border-top-color: #c0262d; }
@@ -30,13 +30,26 @@
       .ticket.priority { border-top-color: #c0262d; outline: 3px solid #c0262d; }
       .prio { font-size: 13px; background: #c0262d; color: #fff; padding: 2px 6px; border-radius: 6px; vertical-align: middle; }
       .prio-why { color: #c0262d; font-size: 14px; font-weight: 600; margin-top: 4px; }
-      .summary { background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+      /* Orders on the left, summary on the right (stays in view while the orders scroll). */
+      .klayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, min(38%, 380px)); gap: 12px; align-items: start; }
+      .side { position: sticky; top: 8px; max-height: calc(100vh - 80px); overflow-y: auto; }
+      .summary { background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
       .summary h3 { margin: 0 0 6px; font-size: 18px; }
-      .s-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 16px; }
+      .summary.s-prio { border: 3px solid #c0262d; }
+      .summary.s-prio h3 { color: #c0262d; }
+      .s-list { list-style: none; padding: 0; margin: 0; }
       .s-list li { padding: 5px 0; border-bottom: 1px dashed #e3dccf; font-size: 19px; }
       .s-list b { display: inline-block; min-width: 40px; font-size: 21px; }
       .s-sub { color: #1d4ed8; font-size: 15px; padding-left: 40px; }
       .s-where { color: var(--muted); font-size: 13px; padding-left: 40px; }
+      @media (max-width: 600px) {
+        .klayout { gap: 8px; }
+        .summary { padding: 8px; }
+        .summary h3 { font-size: 15px; }
+        .s-list li { font-size: 16px; }
+        .s-list b { min-width: 30px; font-size: 17px; }
+        .s-sub, .s-where { padding-left: 30px; }
+      }
       .b-ready { background: var(--ok); color: #fff; }
       .b-done { background: #e9e1d4; }
       .start { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
@@ -61,17 +74,25 @@
       <span id="count" class="chip"></span>
     </header>
     <div id="banner" class="banner hidden"></div>
-    <main class="view">
-      <section id="summary" class="summary hidden">
-        <h3>To cook (all open orders)</h3>
-        <ul id="s-list" class="s-list"></ul>
-      </section>
-      <div id="tickets" class="kgrid"></div>
-      <p id="empty" class="empty">No orders waiting.</p>
-      <div class="done-list">
-        <h3>Recently done</h3>
-        <div id="done"></div>
+    <main class="view klayout">
+      <div>
+        <div id="tickets" class="kgrid"></div>
+        <p id="empty" class="empty">No orders waiting.</p>
+        <div class="done-list">
+          <h3>Recently done</h3>
+          <div id="done"></div>
+        </div>
       </div>
+      <aside class="side">
+        <section id="p-box" class="summary s-prio hidden">
+          <h3>Priority: tables already eating</h3>
+          <ul id="p-list" class="s-list"></ul>
+        </section>
+        <section class="summary">
+          <h3 id="s-title">To cook</h3>
+          <ul id="s-list" class="s-list"></ul>
+        </section>
+      </aside>
     </main>
     <div id="start" class="start"><button class="primary">Start kitchen screen</button></div>
 
@@ -119,10 +140,10 @@
       function isPriority(o) {
         return !!o.extra && orders.some((x) => x.id !== o.id && x.billId === o.billId && x.status === 'served' && !x.paid);
       }
-      // Adds up every item across all open orders, e.g. 3 orders with Chips -> "5 x Chips".
-      function renderSummary(open) {
+      // Adds up items across orders, e.g. 3 orders with Chips -> "5 x Chips".
+      function itemSummary(list) {
         const byItem = new Map();
-        open.forEach((o) => o.items.forEach((i) => {
+        list.forEach((o) => o.items.forEach((i) => {
           const key = i.id || i.name;
           let s = byItem.get(key);
           if (!s) { s = { name: i.name, qty: 0, choices: new Map(), where: [] }; byItem.set(key, s); }
@@ -131,12 +152,19 @@
           const w = tableLabel(o.table, o.customer);
           if (!s.where.includes(w)) s.where.push(w);
         }));
-        const list = [...byItem.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
-        $('summary').classList.toggle('hidden', list.length === 0);
-        $('s-list').innerHTML = list
+        return [...byItem.values()]
+          .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
           .map((s) => `<li><b>${s.qty} x</b>${esc(s.name)}${[...s.choices]
             .map(([c, q]) => `<div class="s-sub">${q} x ${esc(c)}</div>`).join('')}<div class="s-where">${s.where.map(esc).join(', ')}</div></li>`)
           .join('');
+      }
+      // Right side: priority items first, then everything else added up.
+      function renderSummary(open) {
+        const prio = open.filter((o) => o._prio), rest = open.filter((o) => !o._prio);
+        $('p-box').classList.toggle('hidden', prio.length === 0);
+        $('p-list').innerHTML = itemSummary(prio);
+        $('s-title').textContent = prio.length ? 'Then cook' : 'To cook';
+        $('s-list').innerHTML = itemSummary(rest) || '<li class="small">Nothing waiting.</li>';
       }
       function render() {
         const open = orders.filter((o) => o.status === 'new');
