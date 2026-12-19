@@ -25,7 +25,7 @@ Open the app link on each phone and add it to the home screen. Android (Chrome):
 - **Set up each phone once**: the first time the app opens on a phone or the kitchen tablet it shows **Set up this phone**. Either the admin types the admin email and password there, or someone taps **Ask the admin to approve** and the admin taps **Approve** on **Staff & phones**. On iPhone, add it to the Home Screen first and set it up from there.
 - **Staff names**: the admin adds each waiter's username (email optional) on **Staff & phones**. On a set-up phone, waiters tap their name; it goes on their orders. **Sign out** on the home screen (or tap your name in the waiter app) lets the next person tap theirs. The kitchen screen asks for no name.
 - **Kitchen**: tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
-- **Admin**: the Reports, Menu editor and Staff logins buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
+- **Admin**: the Reports, Menu editor and Staff & phones buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
 
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
