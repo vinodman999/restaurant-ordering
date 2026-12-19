@@ -53,13 +53,14 @@
       <div id="devices"><p class="empty">Loading...</p></div>
 
       <h2 style="margin-top: 28px">Admins</h2>
-      <p class="small">Admins sign in with email and password and can use Reports, the Menu editor and this page.</p>
+      <p class="small">Admins sign in with their username (or email) and password and can use Reports, the Menu editor and this page.</p>
       <div id="admins"><p class="empty">Loading...</p></div>
       <form id="adminForm" class="box">
         <h3>Add an admin</h3>
-        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Their email" required />
+        <input name="user" class="in-text" autocapitalize="none" autocomplete="off" placeholder="Username, e.g. raj" maxlength="20" required />
+        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Their email (for password resets)" required />
         <input name="pw" class="in-text" type="text" autocomplete="new-password" placeholder="Password for them (at least 6 characters)" minlength="6" required />
-        <p class="small">Give them this password. They can change it here, or use "Forgot password?" at sign-in.</p>
+        <p class="small">They sign in with the username or the email, and this password. They can change it here, or use "Forgot password?" at sign-in.</p>
         <button class="primary wide">Add admin</button>
       </form>
 
@@ -169,48 +170,56 @@
         } catch (err) { banner('Not saved: ' + err.message); }
       };
 
-      // ----- Admins: settings/admins = { emails: { email: { addedAt, addedBy } } } -----
+      // ----- Admins: settings/admins = { emails: { email: { username, addedAt, addedBy } } }, plus adminNames/{username} = { email } -----
       let admins = {};
+      const me = () => adminEmail().toLowerCase();
       function renderAdmins() {
-        const list = Object.keys(admins).sort();
-        $('admins').innerHTML = list.map((e) => `<div class="person" data-e="${esc(e)}"><div><b>${esc(e)}</b>
-            <div class="small">${e === adminEmail().toLowerCase() ? 'You' : 'Added ' + esc(when(admins[e].addedAt))}</div></div>
+        const list = Object.keys(admins).sort((a, b) => String(admins[a].username || a).localeCompare(String(admins[b].username || b)));
+        $('admins').innerHTML = list.map((e) => `<div class="person" data-e="${esc(e)}"><div><b>${esc(admins[e].username || e)}</b>
+            <div class="small">${esc(e)}${e === me() ? ' · You' : admins[e].addedAt ? ' · added ' + esc(when(admins[e].addedAt)) : ''}</div></div>
             ${list.length > 1 ? '<button class="mini danger" data-act="remove">Remove</button>' : ''}</div>`).join('');
       }
-      $('admins').onclick = (ev) => {
+      $('admins').onclick = async (ev) => {
         const b = ev.target.closest('button[data-act=remove]');
         if (!b) return;
         const e = b.closest('.person').dataset.e;
-        const self = e === adminEmail().toLowerCase();
-        if (!confirm(self ? 'Remove yourself as admin? You will be signed out.' : 'Remove ' + e + ' as admin?')) return;
-        // Emails contain dots, so the field is named with a FieldPath.
-        App.adminsDoc().update(new firebase.firestore.FieldPath('emails', e), firebase.firestore.FieldValue.delete())
-          .then(() => toast('Removed'), (err) => banner('Not saved: ' + err.message));
+        const name = admins[e].username || e;
+        if (!confirm(e === me() ? 'Remove yourself as admin? You will be signed out.' : 'Remove ' + name + ' as admin?')) return;
+        try {
+          if (admins[e].username) await App.adminNamesRef().doc(admins[e].username).delete();
+          // Emails contain dots, so the field is named with a FieldPath.
+          await App.adminsDoc().update(new firebase.firestore.FieldPath('emails', e), firebase.firestore.FieldValue.delete());
+          toast('Removed');
+        } catch (err) { banner('Not saved: ' + err.message); }
       };
       $('adminForm').onsubmit = async (ev) => {
         ev.preventDefault();
         const f = ev.target;
+        const user = f.user.value.trim().toLowerCase();
         const email = f.email.value.trim().toLowerCase();
+        if (!App.USERNAME_RE.test(user)) return banner('Username: 2 to 20 letters or numbers, no spaces.');
         if (admins[email]) return banner(email + ' is already an admin.');
-        f.querySelector('button').disabled = true;
         banner('');
-        // Create their login on a separate Firebase app, so you stay signed in here.
-        const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
-        let note = '';
+        f.querySelector('button').disabled = true;
         try {
-          await tmp.auth().createUserWithEmailAndPassword(email, f.pw.value);
-          await tmp.auth().signOut();
-        } catch (err) {
-          if (err.code === 'auth/email-already-in-use') note = email + ' already had a login, so its own password still applies.';
-          else { banner('Could not add: ' + err.message); f.querySelector('button').disabled = false; tmp.delete(); return; }
-        }
-        tmp.delete();
-        try {
-          await App.adminsDoc().update(new firebase.firestore.FieldPath('emails', email), { addedAt: Date.now(), addedBy: adminEmail() });
+          if ((await App.adminNamesRef().doc(user).get({ source: 'server' })).exists) throw new Error('The username ' + user + ' is taken. Pick another.');
+          // Create their login on a separate Firebase app, so you stay signed in here.
+          const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
+          let note = '';
+          try {
+            await tmp.auth().createUserWithEmailAndPassword(email, f.pw.value);
+            await tmp.auth().signOut();
+          } catch (err) {
+            if (err.code !== 'auth/email-already-in-use') { tmp.delete(); throw new Error('Could not add: ' + err.message); }
+            note = email + ' already had a login, so its own password still applies.';
+          }
+          tmp.delete();
+          await App.adminsDoc().update(new firebase.firestore.FieldPath('emails', email), { username: user, addedAt: Date.now(), addedBy: adminEmail() });
+          await App.adminNamesRef().doc(user).set({ email });
           f.reset();
           banner(note);
-          toast(email + ' is now an admin');
-        } catch (err) { banner('Not saved: ' + err.message); }
+          toast(user + ' is now an admin');
+        } catch (err) { banner(err.message); }
         f.querySelector('button').disabled = false;
       };
 

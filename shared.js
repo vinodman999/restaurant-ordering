@@ -275,20 +275,36 @@
   function adminApp() {
     return firebase.apps.find((a) => a.name === 'admin') || firebase.initializeApp(cfg.firebase, 'admin');
   }
-  // Sets up this phone, using the admin login already on it or the admin email and password typed in.
-  async function approveThisDevice(name, email, pw) {
+  // Admins sign in with a username or their email. restaurants/{id}/adminNames/{username} = { email } turns a
+  // username into the email Firebase needs (anyone can look up one name, nobody can list them).
+  const USERNAME_RE = /^[a-z0-9._-]{2,20}$/;
+  function adminNamesRef() {
+    return db.collection('restaurants').doc(cfg.restaurantId).collection('adminNames');
+  }
+  async function resolveAdminLogin(id) {
+    id = String(id || '').trim();
+    if (!id || id.includes('@')) return id.toLowerCase();
+    try {
+      const snap = await adminNamesRef().doc(id.toLowerCase()).get({ source: 'server' });
+      return snap.exists ? String(snap.data().email || '') : '';
+    } catch (e) { return ''; }
+  }
+  // Sets up this phone, using the admin login already on it or the admin username/email and password typed in.
+  async function approveThisDevice(name, login, pw) {
+    const email = await resolveAdminLogin(login);
+    if (login && !email) throw new Error('Wrong admin username or password.');
     const uid = auth.currentUser.uid;
     let app = adminApp(), tmp = null;
     if (!(await firstUser(app.auth())) || email) {
       tmp = app = firebase.initializeApp(cfg.firebase, 'setup-' + Date.now());
-      try { await app.auth().signInWithEmailAndPassword(email, pw); } catch (e) { tmp.delete(); throw new Error('Wrong admin email or password.'); }
+      try { await app.auth().signInWithEmailAndPassword(email, pw); } catch (e) { tmp.delete(); throw new Error('Wrong admin username or password.'); }
     }
     const by = app.auth().currentUser.email || '';
     try {
       const s = app.firestore().collection('restaurants').doc(cfg.restaurantId);
       await s.collection('settings').doc('devices').set({ devices: { [uid]: { name: name || 'Phone', approvedAt: Date.now(), approvedBy: by } } }, { merge: true });
       await s.collection('deviceRequests').doc(uid).delete().catch(() => {});
-      if (email) localStorage.setItem('adminEmail', email);
+      if (login) localStorage.setItem('adminLogin', login);
     } catch (e) {
       throw new Error(e.code === 'permission-denied' ? 'That is not an admin login.' : 'Could not set up: ' + e.message);
     } finally {
@@ -303,13 +319,15 @@
     if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
     return 'Computer';
   }
-  // Emails the admin a link to choose a new password.
-  function sendAdminReset(email) {
-    email = String(email || '').trim() || (prompt('Admin email address') || '').trim();
-    if (!email) return Promise.resolve('');
+  // Emails the admin a link to choose a new password (typed: their username or email).
+  async function sendAdminReset(login) {
+    login = String(login || '').trim() || (prompt('Admin username or email') || '').trim();
+    if (!login) return '';
+    const email = await resolveAdminLogin(login);
+    if (!email) return 'No admin is called ' + login + '.';
     const a = window.IS_ADMIN ? auth : adminApp().auth();
     return a.sendPasswordResetEmail(email).then(
-      () => 'If ' + email + ' is the admin email, a link to set a new password has been sent. Check the junk folder too.',
+      () => 'If that is an admin, a link to set a new password has been sent to ' + (login.includes('@') ? login : 'their email') + '. Check the junk folder too.',
       (err) => (err.code === 'auth/invalid-email' ? 'That email address is not valid.' : 'Could not send: ' + err.message),
     );
   }
@@ -348,7 +366,7 @@
           ${signedInAdmin
             ? `<p class="small">Signed in as admin (${esc(signedInAdmin.email)}).</p>`
             : `<p class="small">Admin, sign in to set it up now:</p>
-               <input name="email" type="email" autocomplete="username" placeholder="Admin email" value="${esc(localStorage.getItem('adminEmail') || '')}" required />
+               <input name="email" autocomplete="username" autocapitalize="none" placeholder="Admin username or email" value="${esc(localStorage.getItem('adminLogin') || '')}" required />
                <input name="pw" type="password" autocomplete="current-password" placeholder="Admin password" required />`}
           <p class="err small"></p>
           <button class="primary wide">Set up this phone</button>
@@ -426,48 +444,84 @@
     watchMenu();
   }
 
-  // Admin pages: sign in with the admin email and password.
+  // Admin pages: sign in with the admin username (or email) and password.
+  // "Create the admin account" registers the first admin (username, email, password); it only works while there is none.
   function adminSignIn(onReady) {
-    let started = false;
+    let started = false, registering = false;
     const box = document.createElement('div');
     box.className = 'login hidden';
-    box.innerHTML = `<form class="login-card">
+    box.innerHTML = `<form class="login-card signin">
         <h2>${esc(cfg.restaurantName)}</h2><p class="small">Admin sign-in</p>
-        <input name="email" type="email" autocomplete="username" placeholder="Admin email" value="${esc(localStorage.getItem('adminEmail') || '')}" required />
+        <input name="login" autocomplete="username" autocapitalize="none" placeholder="Username or email" value="${esc(localStorage.getItem('adminLogin') || '')}" required />
         <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
         <p class="err small"></p>
         <button class="primary wide">Sign in</button>
-        <button type="button" class="linkbtn forgot">Forgot password?</button></form>`;
+        <button type="button" class="linkbtn forgot">Forgot password?</button>
+        <button type="button" class="linkbtn small toReg">First time? Create the admin account</button></form>
+      <form class="login-card register hidden">
+        <h2>${esc(cfg.restaurantName)}</h2><p class="small">Create the admin account (only for the first admin; more admins are added on Staff &amp; phones)</p>
+        <input name="user" autocapitalize="none" placeholder="Username, e.g. admin" maxlength="20" required />
+        <input name="email" type="email" autocomplete="email" placeholder="Email (for password resets)" required />
+        <input name="pw" type="password" autocomplete="new-password" placeholder="Password (at least 6 characters)" minlength="6" required />
+        <p class="err small"></p>
+        <button class="primary wide">Create admin account</button>
+        <button type="button" class="linkbtn toSign">Back to sign-in</button></form>`;
     document.body.appendChild(box);
-    const form = box.querySelector('form');
-    const err = (m) => (form.querySelector('.err').textContent = m || '');
-    form.onsubmit = (e) => {
+    const form = box.querySelector('.signin'), reg = box.querySelector('.register');
+    const err = (m, f) => ((f || form).querySelector('.err').textContent = m || '');
+    box.querySelector('.toReg').onclick = () => { form.classList.add('hidden'); reg.classList.remove('hidden'); };
+    box.querySelector('.toSign').onclick = () => { reg.classList.add('hidden'); form.classList.remove('hidden'); };
+    form.onsubmit = async (e) => {
       e.preventDefault();
       err('');
-      const email = form.email.value.trim();
+      const login = form.login.value.trim();
+      const email = await resolveAdminLogin(login);
+      if (!email) return err('Wrong username or password.');
       auth.signInWithEmailAndPassword(email, form.pw.value)
-        .then(() => localStorage.setItem('adminEmail', email))
-        .catch(() => err('Wrong email or password. Tap "Forgot password?" to set a new one.'));
+        .then(() => localStorage.setItem('adminLogin', login))
+        .catch(() => err('Wrong username or password. Tap "Forgot password?" to set a new one.'));
     };
-    form.querySelector('.forgot').onclick = () => sendAdminReset(form.email.value).then(err);
+    form.querySelector('.forgot').onclick = () => sendAdminReset(form.login.value).then((m) => err(m));
+    reg.onsubmit = async (e) => {
+      e.preventDefault();
+      err('', reg);
+      const user = reg.user.value.trim().toLowerCase(), email = reg.email.value.trim().toLowerCase();
+      if (!USERNAME_RE.test(user)) return err('Username: 2 to 20 letters or numbers (no spaces).', reg);
+      reg.querySelector('.primary').disabled = true;
+      registering = true;
+      try {
+        try { await auth.createUserWithEmailAndPassword(email, reg.pw.value); } catch (x) {
+          throw new Error(x.code === 'auth/email-already-in-use' ? 'That email already has a login. Go back and sign in with it.' : x.message);
+        }
+        try {
+          await adminsDoc().set({ emails: { [email]: { username: user, addedAt: Date.now(), addedBy: email } } });
+        } catch (x) {
+          await auth.currentUser.delete().catch(() => auth.signOut());
+          throw new Error('There is already an admin. Ask them to add you on Staff & phones.');
+        }
+        await adminNamesRef().doc(user).set({ email });
+        localStorage.setItem('adminLogin', user);
+        registering = false;
+        check(auth.currentUser);
+      } catch (x) { registering = false; err(x.message, reg); }
+      reg.querySelector('.primary').disabled = false;
+    };
     const show = (user) => {
       box.classList.toggle('hidden', !!user);
       if (user && !started) { started = true; onReady(); }
     };
-    auth.onAuthStateChanged((user) => {
+    // Make sure this is an admin login: only admins may read settings/adminCheck (see firestore.rules).
+    function check(user) {
       if (!user) return show(user);
-      // Make sure this is an admin login: only admins may read settings/adminCheck (see firestore.rules).
-      // If nobody is admin yet (a new restaurant), the first person to sign in here becomes the admin.
-      const me = String(user.email || '').toLowerCase();
       settingsRef().doc('adminCheck').get({ source: 'server' })
         .then(() => show(user))
         .catch((e) => {
           if (e && e.code === 'unavailable') return show(user); // no internet right now: let them in, Firebase still guards the data
-          return adminsDoc().set({ emails: { [me]: { addedAt: Date.now(), addedBy: me } } })
-            .then(() => show(user))
-            .catch(() => { auth.signOut(); err('That is not an admin login.'); });
+          auth.signOut();
+          err('That is not an admin login.');
         });
-    });
+    }
+    auth.onAuthStateChanged((user) => { if (!registering) check(user); });
   }
 
   // Shows the right sign-in for the page, then calls onReady() once.
@@ -497,5 +551,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, adminsDoc, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, adminsDoc, adminNamesRef, USERNAME_RE, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();
