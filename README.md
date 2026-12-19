@@ -1,6 +1,6 @@
 # Restaurant Ordering
 
-Waiters take orders on their phones and the kitchen sees them straight away. It's a web app hosted free on GitHub Pages, installed from the browser (no app store), with Firebase passing orders between phones.
+Waiters take orders on their phones and the kitchen sees them straight away. It's a web app hosted free on Firebase Hosting (https://asher-s-africana-orders.web.app), installed from the browser (no app store), with Firebase passing orders between phones.
 
 - `index.html`: home screen with a button for each screen (Take orders, Kitchen, and for the admin Reports and Menu editor)
 - `waiter.html`: waiter app (pick a table, add items and notes, send)
@@ -12,13 +12,18 @@ Waiters take orders on their phones and the kitchen sees them straight away. It'
 - `menu.js`: the starting menu, copied into Firebase the first time the admin saves in the menu editor
 
 ## Using it for another restaurant
-Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, Firebase settings) and `menu.js` (or leave `menu.js` and build the menu in the menu editor).
+Each restaurant gets its own Firebase project, so its own web address and its own data. See [NEW-RESTAURANT.md](NEW-RESTAURANT.md).
 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
 2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Nothing else to add there: admins register in the app, and staff have no passwords (an admin sets up each phone once, see Installing on phones, then staff just tap their name).
 3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` and click Publish (if you changed `restaurantId` in `config.js`, change it in `ours()` at the top of the rules too). Then straight away open the app: with no admin yet, it shows **Create the admin account**. Enter a username (e.g. `admin`), your email (used for password resets) and a password. This only works while there is no admin. Admins then sign in with the username or the email. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
-4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
+4. **Firebase Hosting** (puts the app online at `https://<project-id>.web.app`). Every push to `main` deploys automatically through `.github/workflows/deploy.yml`. It needs one GitHub secret, added once:
+   1. Firebase console > ⚙ Project settings > **Service accounts** > **Generate new private key** > Generate key. A `.json` file downloads. Treat it like a password.
+   2. GitHub repo > Settings > Secrets and variables > Actions > **New repository secret**. Name: `FIREBASE_SERVICE_ACCOUNT`. Value: the whole text of that `.json` file. Add secret, then delete the downloaded file.
+   3. GitHub repo > Actions > **Deploy to Firebase Hosting** > Run workflow (or push any change). The app appears at `https://<project-id>.web.app` (also `https://<project-id>.firebaseapp.com`).
+   4. Add the new address to the API key's website list (Security checklist, step 1). Firebase > Authentication > Settings > **Authorised domains** should already list `<project-id>.web.app`; add it if not.
+   - Optional: Firebase > Hosting > **Add custom domain** to use your own address, e.g. `orders.yourrestaurant.co.uk` (free; add that to the API key list and Authorised domains too).
 
 ## Installing on phones
 Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen.
@@ -46,18 +51,18 @@ Tap **Menu editor** on the home screen and sign in with the **admin** email (thi
 - Press **Save** (top right, yellow when there are unsaved changes). Every phone switches to the new menu straight away. Orders already sent keep their old prices.
 
 ## Changing the code later
-Edit the files on GitHub, then bump the version in `service-worker.js` (e.g. `orders-v1` to `orders-v2`) so phones pick up the change.
+Edit the files on GitHub, then bump the version in `service-worker.js` (e.g. `orders-v1` to `orders-v2`) so phones pick up the change. Each change to `main` goes live on Firebase Hosting a minute or two later (see the Actions tab).
 
-## Is it safe for the repo to be public?
-Yes. The code has no passwords in it. The Firebase settings in `config.js` only say which Firebase project to talk to; they are meant to be public. What protects the orders is the staff sign-in plus the security rules.
+## Is the repo private?
+It can be: the app is served by Firebase Hosting, not GitHub Pages, so the repo can be private on a free GitHub plan. The code has no passwords in it either way. The Firebase settings in `config.js` only say which Firebase project to talk to and anyone using the app can see them; what protects the orders is the sign-in plus the security rules. The service account key lives only in the GitHub secret.
 
 If a phone is lost or no longer used, remove it under **Phones and tablets** on **Staff & phones**; it stops working straight away. Remove a staff member from the Staff list when they leave.
 
 ## Security checklist (Firebase and Google Cloud consoles)
 The security rules already stop anyone who is not an admin or a set-up phone from reading or changing anything. These extra steps make it harder to misuse your Firebase project:
 
-1. **Restrict the API key.** console.cloud.google.com > pick the project > APIs & Services > Credentials > the "Browser key" > Application restrictions: **Websites**. Add `https://vinodman999.github.io/*` and `https://asher-s-africana-orders.firebaseapp.com/*`. Save.
-2. **Turn on App Check.** Firebase > App Check > Apps > your web app > **reCAPTCHA Enterprise** > follow the link to create a key for the website `vinodman999.github.io` > paste the site key into Firebase and into `appCheckSiteKey` in `config.js`. Wait a day and check App Check > APIs > Cloud Firestore shows nearly all requests as "verified", then press **Enforce** for Cloud Firestore and Authentication.
+1. **Restrict the API key.** console.cloud.google.com > pick the project > APIs & Services > Credentials > the "Browser key" > Application restrictions: **Websites**. Add `https://asher-s-africana-orders.web.app/*` and `https://asher-s-africana-orders.firebaseapp.com/*` (plus any custom domain). Save.
+2. **Turn on App Check.** Firebase > App Check > Apps > your web app > **reCAPTCHA Enterprise** > follow the link to create a key for the website `asher-s-africana-orders.web.app` > paste the site key into Firebase and into `appCheckSiteKey` in `config.js`. Wait a day and check App Check > APIs > Cloud Firestore shows nearly all requests as "verified", then press **Enforce** for Cloud Firestore and Authentication.
 3. **Budget alert.** Firebase > gear > Usage and billing > Details & settings > create a budget (e.g. £5) with email alerts. On the free Spark plan there is no bill, the app just stops for the day if limits are hit.
 4. **Backups.** Needs the Blaze (pay as you go) plan: Firestore > Disaster recovery > turn on daily backups (a few pence a month for this size). On Spark, use Reports > Download CSV now and then.
 5. **Passwords.** Use a long admin password. Authentication > Settings > Password policy: require 10+ characters. Authentication > Settings > User actions: keep **Email enumeration protection** on.

@@ -1,5 +1,5 @@
 // Bump the version number after changing any file so phones pick up the new copy.
-const CACHE_NAME = 'orders-v20';
+const CACHE_NAME = 'orders-v21';
 const APP_SHELL = ['./', './index.html', './waiter.html', './kitchen.html', './reports.html', './admin.html', './staff.html', './style.css', './config.js', './menu.js', './shared.js', './manifest.json', './manifest-kitchen.json', './manifest-waiter.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin && !url.hostname.endsWith('gstatic.com')) return; // leave Firebase traffic alone
-  // cache: 'no-cache' asks GitHub for the latest copy, otherwise the browser can reuse an old one for 10 minutes.
+  // cache: 'no-cache' asks the server for the latest copy, otherwise the browser can reuse an old one for 10 minutes.
   const sameSite = url.origin === self.location.origin;
   e.respondWith(
     (sameSite ? fetch(req.url, { cache: 'no-cache', redirect: req.mode === 'navigate' ? 'manual' : 'follow' }) : fetch(req))
