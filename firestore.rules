@@ -1,10 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Nothing to fill in: paste this file into Firestore > Rules once and Publish.
+    // Paste this file into Firestore > Rules and Publish. The only thing to check is the restaurant code in ours() below.
     // Admins are kept in the app (Staff & phones page), in settings/admins = { emails: { email: {...} } }.
     // The first admin registers on the login screen ("Create the admin account"); after that only an admin can add or remove admins.
     // Staff phones are set up by an admin (settings/devices). Staff have no passwords.
+    // Only this restaurant (restaurantId in config.js). Stops strangers making their own "restaurant" in your database.
+    // If you ever change restaurantId in config.js, change it here too.
+    function ours(restaurantId) {
+      return restaurantId == 'ashers-africana';
+    }
     function email() {
       return request.auth.token.get('email', '').lower();
     }
@@ -27,61 +32,64 @@ service cloud.firestore {
     }
     // The menu: every phone reads it, only the admin can change it (menu editor, admin.html).
     match /restaurants/{restaurantId}/settings/menu {
-      allow read: if isStaff(restaurantId);
-      allow write: if isAdmin(restaurantId)
+      allow read: if ours(restaurantId) && isStaff(restaurantId);
+      allow write: if ours(restaurantId) && isAdmin(restaurantId)
                    && request.resource.data.categories is list
                    && request.resource.data.choiceLists is map;
     }
     // The staff list: { users: { username: { name, email } } }. Phones read it for "Who's using this phone?"; only the admin changes it.
     match /restaurants/{restaurantId}/settings/staff {
-      allow read: if isStaff(restaurantId);
-      allow write: if isAdmin(restaurantId) && request.resource.data.users is map;
+      allow read: if ours(restaurantId) && isStaff(restaurantId);
+      allow write: if ours(restaurantId) && isAdmin(restaurantId) && request.resource.data.users is map;
     }
     // Phones the admin has set up: { devices: { uid: { name, approvedAt, approvedBy } } }. Only the admin reads or changes it.
     match /restaurants/{restaurantId}/settings/devices {
-      allow read: if isAdmin(restaurantId);
-      allow write: if isAdmin(restaurantId) && request.resource.data.devices is map;
+      allow read: if ours(restaurantId) && isAdmin(restaurantId);
+      allow write: if ours(restaurantId) && isAdmin(restaurantId) && request.resource.data.devices is map;
     }
     // A new phone asking to be set up. It can only write its own request; the admin approves or dismisses it.
     match /restaurants/{restaurantId}/deviceRequests/{uid} {
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow create, update: if ours(restaurantId) && request.auth != null && request.auth.uid == uid
                             && request.resource.data.keys().hasOnly(['name', 'time'])
-                            && request.resource.data.name is string && request.resource.data.name.size() <= 40;
-      allow read, delete: if isAdmin(restaurantId);
+                            && request.resource.data.name is string && request.resource.data.name.size() <= 40
+                            && request.resource.data.time is number;
+      allow read, delete: if ours(restaurantId) && isAdmin(restaurantId);
     }
     // The admins. Created once by the first admin (only with their own email); after that only admins change it,
     // and there is always at least one.
     match /restaurants/{restaurantId}/settings/admins {
-      allow read: if isAdmin(restaurantId);
-      allow create: if request.auth != null && email() != ''
+      allow read: if ours(restaurantId) && isAdmin(restaurantId);
+      allow create: if ours(restaurantId) && request.auth != null && email() != ''
                     && request.resource.data.emails.keys().hasOnly([email()]) && request.resource.data.emails.size() == 1;
-      allow update: if isAdmin(restaurantId) && request.resource.data.emails is map && request.resource.data.emails.size() > 0;
+      allow update: if ours(restaurantId) && isAdmin(restaurantId) && request.resource.data.emails is map && request.resource.data.emails.size() > 0;
     }
     // { hasAdmin: true } once the first admin has registered, so the login screen knows whether to offer registration.
     match /restaurants/{restaurantId}/settings/setup {
-      allow get: if true;
-      allow write: if isAdmin(restaurantId) && request.resource.data.keys().hasOnly(['hasAdmin']);
+      allow get: if ours(restaurantId);
+      allow write: if ours(restaurantId) && isAdmin(restaurantId) && request.resource.data.keys().hasOnly(['hasAdmin']);
     }
     // Admin usernames: adminNames/{username} = { email }, so admins can sign in with a username.
     // Anyone can look up one name (needed before sign-in), nobody can list them; only admins change them.
     match /restaurants/{restaurantId}/adminNames/{name} {
-      allow get: if true;
-      allow create: if isAdmin(restaurantId) && name.matches('^[a-z0-9._-]{2,20}$')
-                    && request.resource.data.keys().hasOnly(['email']) && request.resource.data.email is string;
-      allow delete: if isAdmin(restaurantId);
+      allow get: if ours(restaurantId);
+      allow create: if ours(restaurantId) && isAdmin(restaurantId) && name.matches('^[a-z0-9._-]{2,20}$')
+                    && request.resource.data.keys().hasOnly(['email']) && request.resource.data.email is string
+                    && request.resource.data.email in get(adminsPath(restaurantId)).data.emails;
+      allow delete: if ours(restaurantId) && isAdmin(restaurantId);
     }
     // Lets the admin pages (reports, menu editor) check that the admin login was used. The document doesn't need to exist.
     match /restaurants/{restaurantId}/settings/adminCheck {
-      allow read: if isAdmin(restaurantId);
+      allow read: if ours(restaurantId) && isAdmin(restaurantId);
     }
     match /restaurants/{restaurantId}/orders/{orderId} {
-      allow read: if isStaff(restaurantId);
-      allow create: if isStaff(restaurantId)
+      allow read: if ours(restaurantId) && isStaff(restaurantId);
+      allow create: if ours(restaurantId) && isStaff(restaurantId)
                     && request.resource.data.items is list
                     && request.resource.data.items.size() > 0
+                    && request.resource.data.items.size() <= 100
                     && request.resource.data.status == 'new'
                     && request.resource.data.paid == false;
-      allow update: if isStaff(restaurantId)
+      allow update: if ours(restaurantId) && isStaff(restaurantId)
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusTime', 'statusBy', 'readyTime', 'servedTime', 'paid', 'paidTime', 'paidBy'])
                     && request.resource.data.status in ['new', 'ready', 'served', 'done'];
       allow delete: if false;

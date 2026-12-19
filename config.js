@@ -45,4 +45,7 @@ window.APP_CONFIG = {
     messagingSenderId: '1032516161432',
     appId: '1:1032516161432:web:5c11ff52de77867a2de5ed',
   },
+  // Firebase App Check (optional, recommended): blocks requests that don't come from this app.
+  // Paste the reCAPTCHA Enterprise site key from Firebase > App Check here. Leave blank to switch it off.
+  appCheckSiteKey: '',
 };

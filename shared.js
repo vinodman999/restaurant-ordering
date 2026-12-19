@@ -3,11 +3,21 @@
   const cfg = window.APP_CONFIG;
   let db = null;
   let auth = null;
+  // Every Firebase app (the phone's, the admin login, and the short-lived ones used to set up a phone or add an admin)
+  // is made here, so App Check (config.js appCheckSiteKey) covers all of them.
+  function initApp(name) {
+    const a = name ? firebase.initializeApp(cfg.firebase, name) : firebase.initializeApp(cfg.firebase);
+    if (cfg.appCheckSiteKey && a.appCheck && firebase.appCheck.ReCaptchaEnterpriseProvider) {
+      try { a.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(cfg.appCheckSiteKey), true); }
+      catch (e) { console.error('App Check failed to start', e); }
+    }
+    return a;
+  }
   try {
     if (cfg.firebase && cfg.firebase.apiKey && cfg.firebase.apiKey !== 'PASTE_HERE' && window.firebase) {
       // The admin pages (menu editor and reports) use their own sign-in (the admin login), so signing in there
       // does not sign the staff login out of the waiter app on the same phone.
-      const fbApp = window.IS_ADMIN ? firebase.initializeApp(cfg.firebase, 'admin') : firebase.initializeApp(cfg.firebase);
+      const fbApp = initApp(window.IS_ADMIN ? 'admin' : '');
       db = fbApp.firestore();
       auth = fbApp.auth();
       // Keeps working through short internet drops: orders queue on the phone and send when it's back.
@@ -273,7 +283,7 @@
   }
   // The admin login, if the admin is signed in on this phone (it is kept separate from the staff side).
   function adminApp() {
-    return firebase.apps.find((a) => a.name === 'admin') || firebase.initializeApp(cfg.firebase, 'admin');
+    return firebase.apps.find((a) => a.name === 'admin') || initApp('admin');
   }
   // Admins sign in with a username or their email. restaurants/{id}/adminNames/{username} = { email } turns a
   // username into the email Firebase needs (anyone can look up one name, nobody can list them).
@@ -296,7 +306,7 @@
     const uid = auth.currentUser.uid;
     let app = adminApp(), tmp = null;
     if (!(await firstUser(app.auth())) || email) {
-      tmp = app = firebase.initializeApp(cfg.firebase, 'setup-' + Date.now());
+      tmp = app = initApp('setup-' + Date.now());
       try { await app.auth().signInWithEmailAndPassword(email, pw); } catch (e) { tmp.delete(); throw new Error('Wrong admin username or password.'); }
     }
     const by = app.auth().currentUser.email || '';
@@ -310,6 +320,11 @@
     } finally {
       if (tmp) { await tmp.auth().signOut().catch(() => {}); tmp.delete(); }
     }
+  }
+  // A short code made from the phone's hidden identity. The phone shows it when asking to be set up, and the admin's
+  // Staff page shows it next to the request, so the admin can check the request really came from the phone in front of them.
+  function phoneCode(uid) {
+    return String(uid || '').replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase();
   }
   function guessDeviceName() {
     const ua = navigator.userAgent;
@@ -397,7 +412,7 @@
         const note = c.querySelector('.reqNote');
         try {
           await deviceRequestsRef().doc(auth.currentUser.uid).set({ name: c.querySelector('[name=dev]').value.trim() || guessDeviceName(), time: Date.now() });
-          note.textContent = 'Request sent. This screen moves on by itself once the admin approves it.';
+          note.innerHTML = 'Request sent. Tell the admin this phone\'s code: <b style="font-size:1.3em;letter-spacing:2px">' + esc(phoneCode(auth.currentUser.uid)) + '</b>. This screen moves on by itself once the admin approves it.';
           clearInterval(polling);
           polling = setInterval(() => checkDevice().then((s) => s === 'ok' && done()).catch(() => {}), 8000);
         } catch (x) { note.textContent = 'Could not send: ' + x.message; }
@@ -587,5 +602,5 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
   }
 
-  window.App = { cfg, menu, fileMenu, menuDoc, staffDoc, adminsDoc, adminNamesRef, USERNAME_RE, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, hasAdmin, currentAdmin, adminLogin, registerAdmin, adminSignOut, deviceOk: () => !!localStorage.getItem(DEVICE_OK), onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
+  window.App = { cfg, initApp, phoneCode, menu, fileMenu, menuDoc, staffDoc, adminsDoc, adminNamesRef, USERNAME_RE, devicesDoc, deviceRequestsRef, staffList, checkDevice, staffGate, adminApp, sendAdminReset, changeAdminPassword, hasAdmin, currentAdmin, adminLogin, registerAdmin, adminSignOut, deviceOk: () => !!localStorage.getItem(DEVICE_OK), onMenu, db, auth, ready: !!db, sendOrder, watchOrders, setStatus, markPaid, staffName, setStaffName, whenSignedIn, signOut, money, esc, tableLabel, timeOf, localDate, vatRates: VAT_RATES, vatByCode, vatTypes: VAT_TYPES, vatTypeByCode, itemVatType, vatTypeFor, vatCodeFor, lineVat, vatSummary };
 })();

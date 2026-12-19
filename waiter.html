@@ -14,6 +14,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
     <script src="config.js"></script>
     <script src="menu.js"></script>
     <script src="shared.js"></script>
@@ -175,7 +176,7 @@
         $('taList').innerHTML = '<p class="small">Or add to a takeaway that is still open:</p>' + open
           .map((tix) => `<button class="ta-pick wide" data-bill="${esc(tix[0].billId || tix[0].id)}">
               <span class="card-head"><strong>${esc(tableLabel('takeaway', tix[0].customer))}</strong><span>${timeOf(tix[0])}</span><strong>${money(tix.reduce((s, o) => s + (o.total || 0), 0))}</strong></span>
-              <span class="small">${tix.flatMap((o) => o.items.map((i) => i.qty + ' x ' + esc(i.name))).join(', ')}</span></button>`)
+              <span class="small">${tix.flatMap((o) => o.items.map((i) => esc(i.qty) + ' x ' + esc(i.name))).join(', ')}</span></button>`)
           .join('');
         $('taSheet').classList.remove('hidden');
       }
@@ -240,9 +241,9 @@
                   <div class="card-head"><strong>${esc(tableLabel(tix[0].table, tix[0].customer))}</strong><span>${timeOf(tix[0])}</span><strong>${money(total)}</strong></div>
                   ${tix
                     .map(
-                      (o) => `<div class="card st-${st(o)}" data-id="${o.id}">
+                      (o) => `<div class="card st-${st(o)}" data-id="${esc(o.id)}">
                     <div class="card-head"><span class="small">${timeOf(o)} · ${esc(o.waiter || '')}</span><span></span><span class="pill">${STATUS[st(o)] || st(o)}</span></div>
-                    ${o.items.map((i) => `<div class="bill-line"><span>${i.qty} x ${esc(i.name)}${i.choices ? `<div class="small">${esc(i.choices)}</div>` : ''}</span><span>${money(i.qty * i.price)}</span></div>`).join('')}
+                    ${o.items.map((i) => `<div class="bill-line"><span>${esc(i.qty)} x ${esc(i.name)}${i.choices ? `<div class="small">${esc(i.choices)}</div>` : ''}</span><span>${money(i.qty * i.price)}</span></div>`).join('')}
                     ${st(o) === 'ready' ? '<button class="primary wide served-btn">Mark served</button>' : ''}</div>`,
                     )
                     .join('')}
@@ -287,7 +288,7 @@
           <div class="pb-line"><span>${now.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
           ${waiters ? `<div>Served by ${esc(waiters)}</div>` : ''}
           <div class="pb-rule"></div>
-          ${lines.map((l) => `<div class="pb-line"><span>${l.qty} x ${esc(l.name)}${l.choices ? `<div class="pb-small">${esc(l.choices)}</div>` : ''}${l.qty > 1 ? `<div class="pb-small">@ ${money(l.price)}</div>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${lines.map((l) => `<div class="pb-line"><span>${esc(l.qty)} x ${esc(l.name)}${l.choices ? `<div class="pb-small">${esc(l.choices)}</div>` : ''}${l.qty > 1 ? `<div class="pb-small">@ ${money(l.price)}</div>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           <div class="pb-rule"></div>
           <div class="pb-line pb-total"><span>TOTAL</span><span>${money(total)}</span></div>
           ${cfg.vatRegistered !== false ? '<div class="pb-small">Prices include VAT</div>' : ''}
@@ -335,7 +336,7 @@
         $('backBtn').classList.remove('hidden');
         $('homeBtn').classList.add('hidden');
         $('already').innerHTML = prev.length
-          ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${i.qty} x ${esc(i.name)}`)).join(', ') +
+          ? '<strong>Already ordered:</strong> ' + prev.flatMap((o) => o.items.map((i) => `${esc(i.qty)} x ${esc(i.name)}`)).join(', ') +
             '<br><span class="small">Anything you send now goes to the kitchen as an extra order and is added to the same bill.</span>'
           : '';
         $('already').classList.toggle('hidden', !prev.length);
