@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Staff" />
     <link rel="manifest" href="manifest-staff.json" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <title>Staff logins</title>
+    <title>Staff &amp; phones</title>
     <link rel="stylesheet" href="style.css" />
     <style>
       .in-text { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #d8cfc2; border-radius: 8px; font: inherit; font-size: 16px; background: #fff; }
@@ -32,35 +32,43 @@
   <body>
     <header class="bar">
       <a class="icon" href="./" aria-label="Home">&#8962;</a>
-      <h1 id="title">Staff logins</h1>
+      <h1 id="title">Staff &amp; phones</h1>
     </header>
     <div id="banner" class="banner hidden"></div>
     <main class="view" style="max-width: 560px; margin: 0 auto">
-      <p class="small">Each waiter signs in with their own email and password. Their nickname goes on every order they send, so nobody has to type a name.
-        This list shows the logins added on this page. The shared staff login and the admin login are not listed (they are set in the Firebase rules).
-        To give a nickname to a login that already exists in Firebase, add it below with its email; its password stays the same.</p>
+      <h2>Staff</h2>
+      <p class="small">Staff don't need a password. On a phone that has been set up, they just tap their name, and it goes on every order they send.</p>
       <div id="list"><p class="empty">Loading...</p></div>
-
       <form id="addForm" class="box">
-        <h3>Add a staff login</h3>
-        <input name="nick" class="in-text" placeholder="Nickname (shown on orders), e.g. Sam" maxlength="20" required />
-        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Email" required />
-        <input name="pw" class="in-text" type="text" autocomplete="new-password" placeholder="Password (at least 6 characters)" minlength="6" required />
-        <p class="small">Give the waiter this email and password to sign in once on their phone.</p>
-        <button class="primary wide">Add login</button>
+        <h3>Add staff</h3>
+        <input name="nick" class="in-text" placeholder="Username (shown on orders), e.g. Sam" maxlength="20" required />
+        <input name="email" class="in-text" type="email" autocomplete="off" placeholder="Email (optional)" />
+        <button class="primary wide" style="margin-top: 10px">Add</button>
       </form>
-      <p class="small" style="margin-top: 24px">
-        Removing someone stops their login working in the app straight away.
-        The shared staff login (if you still use one, e.g. for the kitchen) keeps working and asks for a name.
-        <br /><span id="who"></span> · <button id="signOutBtn" class="mini">Sign out</button>
-      </p>
+
+      <h2 style="margin-top: 28px">Phones and tablets</h2>
+      <p class="small">Only phones set up here can see or send orders. Set up a new phone by opening the app on it and signing in as admin once,
+        or approve its request below. Remove a phone if it is lost or no longer used.</p>
+      <div id="requests"></div>
+      <div id="devices"><p class="empty">Loading...</p></div>
+
+      <h2 style="margin-top: 28px">Admin password</h2>
+      <form id="pwForm" class="box" style="margin-top: 6px">
+        <h3>Change password</h3>
+        <input name="cur" class="in-text" type="password" autocomplete="current-password" placeholder="Current password" required />
+        <input name="next" class="in-text" type="password" autocomplete="new-password" placeholder="New password (at least 6 characters)" minlength="6" required />
+        <button class="primary wide" style="margin-top: 10px">Change password</button>
+        <p class="small">Forgot it? <button type="button" id="resetBtn" class="mini">Email me a reset link</button></p>
+      </form>
+      <p class="small" style="margin-top: 24px"><span id="who"></span> · <button id="signOutBtn" class="mini">Sign out</button></p>
     </main>
     <div id="toast" class="toast hidden"></div>
     <script>
       const { cfg, esc } = App;
       const $ = (id) => document.getElementById(id);
-      document.title = cfg.restaurantName + ' - Staff logins';
-      let users = {}; // email -> nickname
+      document.title = cfg.restaurantName + ' - Staff & phones';
+      let staff = []; // [{key, name, email}]
+      let devices = {}; // uid -> {name, approvedAt, approvedBy}
       function toast(msg) {
         const t = $('toast');
         t.textContent = msg;
@@ -69,84 +77,110 @@
         toast.t = setTimeout(() => t.classList.add('hidden'), 3000);
       }
       function banner(msg) { $('banner').textContent = msg || ''; $('banner').classList.toggle('hidden', !msg); }
-      const save = () => App.staffDoc().set({
-        users,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        updatedBy: (App.auth.currentUser && App.auth.currentUser.email) || '',
-      });
+      const adminEmail = () => (App.auth.currentUser && App.auth.currentUser.email) || '';
+      const when = (t) => (t ? new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+      // Saved as { users: { username: { name, email } } }.
+      const save = (list) => {
+        const users = {};
+        list.forEach((u) => (users[u.key] = { name: u.name, email: u.email || '' }));
+        return App.staffDoc().set({ users, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: adminEmail() });
+      };
 
       function render() {
-        const emails = Object.keys(users).sort((a, b) => users[a].localeCompare(users[b]));
-        $('list').innerHTML = emails.length
-          ? emails.map((e) => `<div class="person" data-e="${esc(e)}"><div><b>${esc(users[e])}</b><div class="small">${esc(e)}</div></div>
-              <button class="mini" data-act="rename">Rename</button>
-              <button class="mini" data-act="reset">Reset password</button>
+        $('list').innerHTML = staff.length
+          ? staff.map((u) => `<div class="person" data-k="${esc(u.key)}"><div><b>${esc(u.name)}</b><div class="small">${esc(u.email || 'no email')}</div></div>
+              <button class="mini" data-act="rename">Edit</button>
               <button class="mini danger" data-act="remove">Remove</button></div>`).join('')
-          : '<p class="empty">No staff logins added here yet.</p>';
+          : '<p class="empty">No staff added yet.</p>';
       }
       $('list').onclick = (ev) => {
         const b = ev.target.closest('button');
         if (!b) return;
-        const e = b.closest('.person').dataset.e;
-        const act = b.dataset.act;
-        if (act === 'rename') {
-          const n = (prompt('New nickname for ' + e, users[e]) || '').trim();
-          if (!n || n === users[e]) return;
-          users[e] = n;
-          save().then(() => toast('Renamed. New orders show ' + n + '.'), (err) => banner('Not saved: ' + err.message));
-        } else if (act === 'reset') {
-          if (!confirm('Email a password reset link to ' + e + '?')) return;
-          App.auth.sendPasswordResetEmail(e).then(() => toast('Reset email sent to ' + e), (err) => banner('Could not send: ' + err.message));
-        } else if (act === 'remove') {
-          if (!confirm('Remove ' + users[e] + '? Their login will stop working in the app.')) return;
-          delete users[e];
-          save().then(() => toast('Removed'), (err) => banner('Not saved: ' + err.message));
+        const u = staff.find((x) => x.key === b.closest('.person').dataset.k);
+        if (b.dataset.act === 'rename') {
+          const n = (prompt('Username for ' + u.name + ' (shown on orders)', u.name) || '').trim();
+          if (!n) return;
+          if (n.toLowerCase() !== u.key && staff.some((x) => x.key === n.toLowerCase())) return banner('Someone is already called ' + n + '.');
+          const e = prompt('Email for ' + n + ' (optional, leave blank for none)', u.email || '');
+          if (e === null) return;
+          const list = staff.filter((x) => x !== u).concat([{ key: n.toLowerCase(), name: n, email: e.trim().toLowerCase() }]);
+          save(list).then(() => toast('Saved'), (err) => banner('Not saved: ' + err.message));
+        } else if (b.dataset.act === 'remove') {
+          if (!confirm('Remove ' + u.name + ' from the staff list?')) return;
+          save(staff.filter((x) => x !== u)).then(() => toast('Removed'), (err) => banner('Not saved: ' + err.message));
         }
       };
-
-      $('addForm').onsubmit = async (ev) => {
+      $('addForm').onsubmit = (ev) => {
         ev.preventDefault();
         const f = ev.target;
         const nick = f.nick.value.trim();
-        const email = f.email.value.trim().toLowerCase();
-        const pw = f.pw.value;
-        if (users[email]) return banner(email + ' is already on the list as ' + users[email] + '.');
-        if (Object.values(users).some((n) => n.toLowerCase() === nick.toLowerCase())) return banner('Someone is already called ' + nick + '. Pick another nickname.');
-        f.querySelector('button').disabled = true;
+        if (staff.some((x) => x.key === nick.toLowerCase())) return banner('Someone is already called ' + nick + '. Pick another username.');
         banner('');
-        // Create the login on a separate Firebase app, so the admin stays signed in here.
-        const tmp = firebase.initializeApp(cfg.firebase, 'create-' + Date.now());
-        let note = '';
-        try {
-          await tmp.auth().createUserWithEmailAndPassword(email, pw);
-          await tmp.auth().signOut();
-        } catch (err) {
-          if (err.code === 'auth/email-already-in-use') note = ' This email already had a login, so its old password still applies (use Reset password to change it).';
-          else { banner('Could not add: ' + err.message); f.querySelector('button').disabled = false; tmp.delete(); return; }
-        }
-        tmp.delete();
-        users[email] = nick;
-        try {
-          await save();
-          f.reset();
-          banner(note.trim());
-          toast(nick + ' added');
-        } catch (err) {
-          delete users[email];
-          banner('Not saved: ' + err.message);
-        }
-        f.querySelector('button').disabled = false;
+        save(staff.concat([{ key: nick.toLowerCase(), name: nick, email: f.email.value.trim().toLowerCase() }]))
+          .then(() => { f.reset(); toast(nick + ' added'); }, (err) => banner('Not saved: ' + err.message));
       };
 
+      // ----- Phones -----
+      function renderDevices() {
+        const ids = Object.keys(devices).sort((a, b) => String(devices[a].name).localeCompare(String(devices[b].name)));
+        $('devices').innerHTML = ids.length
+          ? ids.map((id) => `<div class="person" data-id="${esc(id)}"><div><b>${esc(devices[id].name || 'Phone')}</b>
+              <div class="small">Set up ${esc(when(devices[id].approvedAt))}</div></div>
+              <button class="mini danger" data-act="unapprove">Remove</button></div>`).join('')
+          : '<p class="empty">No phones set up yet (phones still using the old shared staff email keep working).</p>';
+      }
+      $('devices').onclick = (ev) => {
+        const b = ev.target.closest('button[data-act=unapprove]');
+        if (!b) return;
+        const id = b.closest('.person').dataset.id;
+        if (!confirm('Remove ' + (devices[id].name || 'this phone') + '? It will need setting up again to take orders.')) return;
+        App.devicesDoc().update({ ['devices.' + id]: firebase.firestore.FieldValue.delete() })
+          .then(() => toast('Phone removed'), (err) => banner('Not saved: ' + err.message));
+      };
+      function renderRequests(docs) {
+        $('requests').innerHTML = docs.map((d) => `<div class="person" data-id="${esc(d.id)}" style="background:#fff6d6">
+            <div><b>${esc(d.data().name || 'Phone')}</b><div class="small">Asked to be set up ${esc(when(d.data().time))}</div></div>
+            <button class="mini" data-act="approve" style="background:var(--brand);color:#fff">Approve</button>
+            <button class="mini" data-act="dismiss">Dismiss</button></div>`).join('');
+      }
+      $('requests').onclick = async (ev) => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        const row = b.closest('.person');
+        const id = row.dataset.id;
+        try {
+          if (b.dataset.act === 'approve') {
+            const name = row.querySelector('b').textContent;
+            await App.devicesDoc().set({ devices: { [id]: { name, approvedAt: Date.now(), approvedBy: adminEmail() } } }, { merge: true });
+            toast(name + ' is set up');
+          }
+          await App.deviceRequestsRef().doc(id).delete();
+        } catch (err) { banner('Not saved: ' + err.message); }
+      };
+
+      // ----- Admin password -----
+      $('pwForm').onsubmit = (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        App.changeAdminPassword(f.cur.value, f.next.value)
+          .then(() => { f.reset(); toast('Password changed'); banner(''); }, (err) => banner(err.message));
+      };
+      $('resetBtn').onclick = () => App.sendAdminReset(adminEmail()).then(banner);
       $('signOutBtn').onclick = () => App.signOut();
 
       App.whenSignedIn(() => {
-        $('who').textContent = 'Signed in as ' + ((App.auth && App.auth.currentUser && App.auth.currentUser.email) || '');
+        $('who').textContent = 'Signed in as ' + adminEmail();
         if (!App.ready) return banner('Not connected: add your Firebase settings to config.js.');
+        const rulesHint = ' (are the new Firebase rules published?)';
         App.staffDoc().onSnapshot(
-          (snap) => { users = (snap.exists && snap.data().users) || {}; banner(''); render(); },
-          (err) => banner('Could not load staff list: ' + err.message + ' (are the new Firebase rules published?)'),
+          (snap) => { staff = App.staffList(snap.exists ? snap.data() : null); render(); },
+          (err) => banner('Could not load staff list: ' + err.message + rulesHint),
         );
+        App.devicesDoc().onSnapshot(
+          (snap) => { devices = (snap.exists && snap.data().devices) || {}; renderDevices(); },
+          (err) => banner('Could not load phones: ' + err.message + rulesHint),
+        );
+        App.deviceRequestsRef().onSnapshot((q) => renderRequests(q.docs), (err) => banner('Could not load requests: ' + err.message + rulesHint));
       });
     </script>
   </body>

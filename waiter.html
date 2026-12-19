@@ -106,20 +106,10 @@
       document.title = cfg.restaurantName + ' - Waiter';
       $('title').textContent = cfg.restaurantName;
 
-      // Name button: change the name on this phone, or sign the phone out.
+      // Name button: sign out so the next person can tap their own name (the phone stays set up).
       function askWaiter() {
-        // A personal login: the name is set by the admin (Staff logins page), so only offer to sign out.
-        if (App.loginName()) {
-          if (confirm('Signed in as ' + App.loginName() + '. Sign this phone out?')) App.signOut();
-          return;
-        }
-        const n = prompt('Change your name, or type SIGN OUT to sign this phone out.', waiter || '');
-        if (n && n.trim().toUpperCase() === 'SIGN OUT') return App.signOut();
-        if (n && n.trim()) {
-          waiter = n.trim();
-          App.setStaffName(waiter);
-        }
-        $('waiterBtn').textContent = waiter || 'Set name';
+        if (!waiter) return App.signOut();
+        if (confirm('Signed in as ' + waiter + '. Sign out so someone else can use this phone?')) App.signOut();
       }
       $('waiterBtn').onclick = askWaiter;
       $('waiterBtn').textContent = waiter || 'Set name';
