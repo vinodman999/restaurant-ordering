@@ -22,75 +22,111 @@
     <header class="bar">
       <h1 id="title">Restaurant</h1>
     </header>
-    <!-- Home screen: tap a button to open that screen. -->
     <main class="view home">
-      <!-- Who is signed in on this phone, with Sign in / Sign out. -->
-      <div class="acct">
-        <div class="who" id="staffWho">Staff: checking...</div>
-        <button id="staffIn" class="go hidden">Sign in</button>
-        <button id="staffOut" class="hidden">Sign out</button>
-      </div>
-      <div class="acct hidden" id="adminAcct">
-        <div class="who" id="adminWho"></div>
-        <button id="adminOut">Sign out admin</button>
-      </div>
-      <h2>Staff</h2>
-      <div class="tiles">
-        <a class="tile" href="waiter.html"><span class="ic">&#128221;</span><b>Take orders</b><span class="small">Waiters: tables, orders, bills</span></a>
-        <a class="tile" href="kitchen.html"><span class="ic">&#127859;</span><b>Kitchen</b><span class="small">Orders to cook</span></a>
-      </div>
-      <!-- Admin buttons are only shown on a phone signed in with the admin login,
-           or after tapping "Admin" at the bottom. Both pages ask for the admin login. -->
-      <section id="adminSec" class="hidden">
-        <h2>Admin</h2>
-        <div class="tiles">
-          <a class="tile admin" href="reports.html"><span class="ic">&#128200;</span><b>Reports</b><span class="small">Sales and kitchen times</span></a>
-          <a class="tile admin" href="admin.html"><span class="ic">&#9998;&#65039;</span><b>Menu editor</b><span class="small">Items, prices, choices</span></a>
-          <a class="tile admin" href="staff.html"><span class="ic">&#128101;</span><b>Staff &amp; phones</b><span class="small">Staff names, phones, admin password</span></a>
+      <p id="loading" class="empty">Loading...</p>
+
+      <!-- Login screen: shown when nobody is signed in on this phone. -->
+      <section id="loginSec" class="hidden login-page">
+        <!-- First run: no admin yet, so the first person registers as admin. -->
+        <form id="regForm" class="login-card hidden">
+          <h2>Create the admin account</h2>
+          <p class="small">No admin has been set up yet. The admin can use every screen, set up staff phones and add more admins.</p>
+          <input name="user" autocapitalize="none" placeholder="Username, e.g. admin" maxlength="20" required />
+          <input name="email" type="email" autocomplete="email" placeholder="Email (for password resets)" required />
+          <input name="pw" type="password" autocomplete="new-password" placeholder="Password (at least 6 characters)" minlength="6" required />
+          <p class="err small"></p>
+          <button class="primary wide">Create admin account</button>
+          <button type="button" class="linkbtn" id="toLogin">I already have an admin account</button>
+        </form>
+
+        <div id="loginBox" class="hidden">
+          <div class="login-card">
+            <h2>Staff</h2>
+            <p class="small">Tap your name. The first time on a phone, an admin approves it (on this phone, or on the admin's own phone).</p>
+            <button id="staffLogin" class="primary wide">Staff sign in</button>
+            <p class="err small" id="staffErr"></p>
+          </div>
+          <form id="adminForm" class="login-card" style="margin-top: 14px">
+            <h2>Admin</h2>
+            <input name="login" autocomplete="username" autocapitalize="none" placeholder="Username or email" required />
+            <input name="pw" type="password" autocomplete="current-password" placeholder="Password" required />
+            <p class="err small"></p>
+            <button class="primary wide">Admin sign in</button>
+            <button type="button" class="linkbtn forgot">Forgot password?</button>
+          </form>
         </div>
       </section>
-      <button id="adminBtn" class="linkbtn">Admin</button>
+
+      <!-- Home: the buttons this person may use. -->
+      <section id="homeSec" class="hidden">
+        <div class="acct">
+          <div class="who" id="who"></div>
+          <button id="outBtn">Sign out</button>
+        </div>
+        <div class="tiles" style="margin-top: 14px">
+          <a class="tile" href="waiter.html"><span class="ic">&#128221;</span><b>Take orders</b><span class="small">Tables, orders, bills</span></a>
+          <a class="tile" href="kitchen.html"><span class="ic">&#127859;</span><b>Kitchen</b><span class="small">Orders to cook</span></a>
+          <a class="tile admin adm" href="staff.html"><span class="ic">&#128101;</span><b>Staff &amp; phones</b><span class="small">Staff, phones, admins, password</span></a>
+          <a class="tile admin adm" href="reports.html"><span class="ic">&#128200;</span><b>Reports</b><span class="small">Sales and kitchen times</span></a>
+          <a class="tile admin adm" href="admin.html"><span class="ic">&#9998;&#65039;</span><b>Menu editor</b><span class="small">Items, prices, choices</span></a>
+        </div>
+      </section>
     </main>
     <script>
       const { cfg, esc } = App;
       const $ = (id) => document.getElementById(id);
       $('title').textContent = cfg.restaurantName;
       document.title = cfg.restaurantName;
-      const showAdmin = () => {
-        $('adminSec').classList.remove('hidden');
-        $('adminBtn').classList.add('hidden');
-      };
-      $('adminBtn').onclick = showAdmin;
+      const err = (form, m) => (form.querySelector('.err').textContent = m || '');
+      const busy = (form, on) => (form.querySelector('.primary').disabled = on);
 
-      // ----- Staff on this phone: the phone is set up once by the admin, then staff just tap their name -----
-      function showStaff(status) {
-        const name = App.staffName();
-        $('staffIn').classList.toggle('hidden', status === 'ok' && !!name);
-        $('staffOut').classList.toggle('hidden', !(status === 'ok' && name));
-        $('staffIn').textContent = status === 'setup' ? 'Set up this phone' : 'Sign in';
-        $('staffWho').innerHTML = status === 'setup' ? 'Staff: <b>this phone is not set up yet</b>'
-          : name ? 'Staff: signed in as <b>' + esc(name) + '</b>' : 'Staff: <b>not signed in</b>';
+      function showHome(role, name) {
+        $('loading').classList.add('hidden');
+        $('loginSec').classList.add('hidden');
+        $('homeSec').classList.remove('hidden');
+        $('who').innerHTML = 'Signed in as <b>' + esc(name) + '</b> <span class="small">(' + role + ')</span>';
+        document.querySelectorAll('.adm').forEach((t) => t.classList.toggle('hidden', role !== 'admin'));
       }
-      if (!App.auth) $('staffWho').textContent = 'Not connected: add your Firebase settings to config.js.';
-      else App.checkDevice().then(showStaff, (e) => { $('staffWho').textContent = e.message; $('staffIn').classList.remove('hidden'); });
-      $('staffIn').onclick = () => App.staffGate({ askName: true }).then(() => showStaff('ok'));
-      $('staffOut').onclick = () => {
-        if (confirm('Sign out ' + App.staffName() + '? The next person taps their own name.')) App.signOut();
-      };
+      async function showLogin() {
+        $('homeSec').classList.add('hidden');
+        const has = await App.hasAdmin(); // null = couldn't check (no internet)
+        $('loading').classList.add('hidden');
+        $('loginSec').classList.remove('hidden');
+        $('regForm').classList.toggle('hidden', has !== false);
+        $('loginBox').classList.toggle('hidden', has === false);
+        $('adminForm').login.value = localStorage.getItem('adminLogin') || '';
+      }
+      async function refresh() {
+        if (!App.auth) { $('loading').textContent = 'Not connected: add your Firebase settings to config.js.'; return; }
+        const admin = await App.currentAdmin(true);
+        if (admin) return showHome('admin', admin.name);
+        if (App.deviceOk() && localStorage.getItem('waiterName')) return showHome('staff', localStorage.getItem('waiterName'));
+        showLogin();
+      }
 
-      // ----- Admin login (separate, used by Reports, Menu editor and Staff logins) -----
-      try {
-        if (App.auth) {
-          const adminAuth = App.adminApp().auth();
-          adminAuth.onAuthStateChanged((u) => {
-            $('adminAcct').classList.toggle('hidden', !u);
-            if (!u) return;
-            $('adminWho').innerHTML = 'Admin: signed in as <b>' + esc(u.email) + '</b>';
-            showAdmin();
-          });
-          $('adminOut').onclick = () => adminAuth.signOut().then(() => location.reload());
-        }
-      } catch (e) { console.warn(e); }
+      $('toLogin').onclick = () => { $('regForm').classList.add('hidden'); $('loginBox').classList.remove('hidden'); };
+      $('regForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        err(f); busy(f, true);
+        try { await App.registerAdmin(f.user.value, f.email.value, f.pw.value); f.reset(); refresh(); } catch (x) { err(f, x.message); }
+        busy(f, false);
+      };
+      $('adminForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        err(f); busy(f, true);
+        try { await App.adminLogin(f.login.value, f.pw.value); f.pw.value = ''; refresh(); } catch (x) { err(f, x.message); }
+        busy(f, false);
+      };
+      $('adminForm').querySelector('.forgot').onclick = () => App.sendAdminReset($('adminForm').login.value).then((m) => err($('adminForm'), m));
+      $('staffLogin').onclick = () => {
+        localStorage.removeItem('waiterName');
+        App.staffGate({ askName: true, fromLogin: true }).then(refresh);
+      };
+      $('outBtn').onclick = () => { if (confirm('Sign out? The next person signs in on the login screen.')) App.signOut(); };
+
+      refresh();
     </script>
   </body>
 </html>

@@ -17,15 +17,18 @@ Copy this repo, then change only `config.js` (new `restaurantId`, name, tables, 
 ## One-time setup
 1. **Firebase**: at https://console.firebase.google.com create a project, then Build > Firestore Database > Create database. In Project settings > General > Your apps, add a Web app and paste its `firebaseConfig` values into `config.js`.
 2. **Sign-in**: in Firebase, Build > Authentication > Get started, then under Sign-in method enable **Email/Password** and **Anonymous**. Nothing else to add there: admins register in the app, and staff have no passwords (an admin sets up each phone once, see Installing on phones, then staff just tap their name).
-3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` as it is (there is nothing to fill in) and click Publish. Then straight away open **Staff & phones** from the home screen (tap **Admin**), tap **First time? Create the admin account** and enter a username (e.g. `admin`), your email (used for password resets) and a password. This only works while there is no admin. Admins then sign in with the username or the email. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
+3. **Security rules**: in Firestore > Rules, paste the contents of `firestore.rules` as it is (there is nothing to fill in) and click Publish. Then straight away open the app: with no admin yet, it shows **Create the admin account**. Enter a username (e.g. `admin`), your email (used for password resets) and a password. This only works while there is no admin. Admins then sign in with the username or the email. More admins are added and removed on that page, so the rules never need editing for that. Paste the rules again only when `firestore.rules` itself changes.
 4. **GitHub Pages**: in the repo, Settings > Pages > Deploy from a branch > `main` / root > Save. The app appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
 
 ## Installing on phones
-Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen. It opens on the home screen: tap **Take orders** (waiters) or **Kitchen**. Every screen has a ⌂ button to come back.
-- **Set up each phone once**: the first time the app opens on a phone or the kitchen tablet it shows **Set up this phone**. Either the admin types the admin email and password there, or someone taps **Ask the admin to approve** and the admin taps **Approve** on **Staff & phones**. On iPhone, add it to the Home Screen first and set it up from there.
-- **Staff names**: the admin adds each waiter's username (email optional) on **Staff & phones**. On a set-up phone, waiters tap their name; it goes on their orders. **Sign out** on the home screen (or tap your name in the waiter app) lets the next person tap theirs. The kitchen screen asks for no name.
+Open the app link on each phone and add it to the home screen. Android (Chrome): menu ⋮ > Add to Home screen / Install app. iPhone (Safari): Share > Add to Home Screen.
+
+The app opens on the **login screen**:
+- **Admin**: sign in with username (or email) and password. Admins see every button: Take orders, Kitchen, Staff & phones, Reports, Menu editor. An admin's own phone is set up for taking orders automatically.
+- **Staff**: tap **Staff sign in**, then tap your name. Staff only see **Take orders** and **Kitchen**. The first time on a phone, an admin approves it: either the admin signs in on that phone right there, or the phone taps **Ask the admin to approve** and the admin taps **Approve** on **Staff & phones** on their own phone. On iPhone, add it to the Home Screen first and set it up from there.
+- **Sign out** on the home screen goes back to the login screen (the phone stays set up). Every screen has a ⌂ button to come back home. Opening any screen while nobody is signed in goes to the login screen.
+- Staff names: the admin adds each waiter's username (email optional) on **Staff & phones**.
 - **Kitchen**: tap **Start kitchen screen** once each time it opens so it can beep and keep the screen on.
-- **Admin**: the Reports, Menu editor and Staff & phones buttons show on a phone where the admin has signed in. On any other phone, tap **Admin** at the bottom of the home screen to show them; they ask for the admin login.
 
 ## Reports
 Tap **Reports** on the home screen and sign in with the **admin** email. It opens on today and updates live as orders come in. Pick Yesterday, Last 7 days, This month or any dates for past days. **Download CSV** gives every item sold (opens in Excel); **Print / save PDF** gives the end-of-day sheet.
